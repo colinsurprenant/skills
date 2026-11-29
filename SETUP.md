@@ -224,9 +224,10 @@ number no longer predicts when.
 bullet tells a Fable, Mythos or Opus main loop in Claude Code that a full
 context stops the session, and that a flagged context means a handoff at the
 next boundary. Sonnet and Haiku main loops do not load that section. Either
-turn autocompact off as shown below, or delete the bullet's first sentence
-from your fork: Claude Code's own prompt already covers the autocompact
-case, and the rest of the bullet still applies.
+turn autocompact off as shown below, or delete from your fork the bullet's
+first sentence, the one that says auto-compaction is off: Claude Code's own
+prompt already covers the autocompact case, and the rest of the bullet still
+applies.
 
 The reasoning: I end a long session with a handoff to a fresh one, not with
 a compaction. The rules, most important first:
