@@ -234,10 +234,12 @@ Why:
   session-coordination CLI of mine, not part of this repo) keeps decisions
   and open items in an append-only log, so they survive a compaction, a
   `/clear` or a harness restart.
-- **Handoffs do not cascade**: a compaction summarizes whatever is in the
-  window, an earlier summary included, so each one drifts further from the
-  source. A log entry is written once, by the session that had the full
-  context, and the next session starts from the log.
+- **Recorded facts do not cascade**: a compaction summarizes whatever is in
+  the window, an earlier summary included, so each one drifts further from
+  the source. A log entry is written once, by the session that had the full
+  context, and is never summarized again. The handoff note is the exception:
+  each handoff rewrites it, so whatever must outlive the next one belongs in
+  a log entry.
 - **Size is priced**: every turn re-sends the whole context, and a session
   resumed after its prompt cache expired pays to write all of it again. That
   is why rule 2 includes going idle.

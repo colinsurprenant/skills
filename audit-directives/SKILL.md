@@ -143,11 +143,13 @@ saying. Every non-absent verdict needs a quote.
 One conflict is deliberate. MAIN LOOP: DELEGATION's Session lifecycle bullet
 says auto-compaction is off, against the Claude Code prompt's
 context-management paragraph (a long conversation is summarized, no need to
-hand off mid-task). That paragraph was present with the setting off (observed
-2026-11-29, Claude Code 2.1.332), so judge the bullet against
-`autoCompactEnabled` in `~/.claude/settings.json`, not against the prompt:
-`false` there (or `DISABLE_AUTO_COMPACT` set) means the bullet stands;
-otherwise the bullet is the stale side and goes.
+hand off mid-task). That paragraph was present with auto-compaction off
+(observed 2026-11-29, Claude Code 2.1.332), so judge the bullet against the
+session's effective configuration, not against the prompt. Where
+auto-compaction is off (for example `autoCompactEnabled: false` in the
+settings scope that wins, or a true `DISABLE_AUTO_COMPACT` or
+`DISABLE_COMPACT`), the bullet stands; where it is on, the bullet is the
+stale side and goes.
 
 A SHARED directive is removable only when it is **duplicate on every harness**
 — duplicate on one and absent on another means keep. Per-harness sections need
