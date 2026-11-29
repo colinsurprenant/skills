@@ -216,6 +216,52 @@ bands assume autocompact is off, so they mark proximity to a hard wall. With
 autocompact enabled your session compacts well before the top bands, and the
 number no longer predicts when.
 
+## Optional: context strategy
+
+I end a long session with a handoff to a fresh one, not with a compaction.
+The rules, most important first:
+
+1. Keep bulk out of the main session. Delegation does this: see MAIN LOOP:
+   DELEGATION in `AGENT_BEHAVIOR.md`.
+2. Hand off at a workstream boundary, and before leaving a session idle.
+3. Read context size as cost, not as a quality limit.
+4. Keep autocompact off. One manual `/compact` is a tolerable fallback, but
+   never compact a session that was already compacted: hand off instead.
+
+Why:
+
+- **Facts live outside the session**: Director (a separate
+  session-coordination CLI of mine, not part of this repo) keeps decisions
+  and open items in an append-only log, so they survive a compaction, a
+  `/clear` or a harness restart.
+- **Handoffs do not cascade**: a compaction summarizes whatever is in the
+  window, an earlier summary included, so each one drifts further from the
+  source. A log entry is written once, by the session that had the full
+  context, and the next session starts from the log.
+- **Size is priced**: every turn re-sends the whole context, and a session
+  resumed after its prompt cache expired pays to write all of it again. That
+  is why rule 2 includes going idle.
+
+Whether a large context degrades the model by itself is not something this
+relies on either way.
+
+Two settings in `~/.claude/settings.json` carry it:
+
+    "autoCompactEnabled": false,
+    "env": {
+      "DIRECTOR_HANDOFF_NUDGE_TOKENS": "600000"
+    }
+
+The first turns a full context into a hard stop, which is what the status
+line's colour bands assume. The second is Director's opt-in reminder to hand
+off once a session passes that many tokens: set it to wherever you start
+looking for a boundary, and leave it out if you don't run Director.
+
+`AGENT_BEHAVIOR.md` tells a Claude Code main loop the same thing in its
+"Session lifecycle" bullet: autocompact is off, and a flagged context means a
+handoff at the next boundary. If you keep autocompact on, delete that bullet
+from your fork: Claude Code's own prompt already covers that case.
+
 ## Optional: delegate-build review lanes
 
 delegate-build Phase 4 runs whichever of these are installed and reports the

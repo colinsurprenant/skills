@@ -140,6 +140,15 @@ Give every such directive one of three verdicts against the harness prompt text:
 Judge against what the harness prompt actually says, not what you remember it
 saying. Every non-absent verdict needs a quote.
 
+One conflict is deliberate. MAIN LOOP: DELEGATION's Session lifecycle bullet
+says auto-compaction is off, against the Claude Code prompt's
+context-management paragraph (a long conversation is summarized, no need to
+hand off mid-task). That paragraph was present with the setting off (observed
+2026-11-29, Claude Code 2.1.332), so judge the bullet against
+`autoCompactEnabled` in `~/.claude/settings.json`, not against the prompt:
+`false` there (or `DISABLE_AUTO_COMPACT` set) means the bullet stands;
+otherwise the bullet is the stale side and goes.
+
 A SHARED directive is removable only when it is **duplicate on every harness**
 — duplicate on one and absent on another means keep. Per-harness sections need
 only their own harness's verdict.
