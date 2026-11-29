@@ -237,9 +237,10 @@ Why:
 - **Recorded facts do not cascade**: a compaction summarizes whatever is in
   the window, an earlier summary included, so each one drifts further from
   the source. A log entry is written once, by the session that had the full
-  context, and is never summarized again. The handoff note is the exception:
-  each handoff rewrites it, so whatever must outlive the next one belongs in
-  a log entry.
+  context, and stays as written: whatever a later session is shown of it is
+  cut from the original, not from an earlier summary. The handoff note is
+  the exception: each handoff rewrites it, so whatever must outlive the next
+  one belongs in a log entry.
 - **Size is priced**: every turn re-sends the whole context, and a session
   resumed after its prompt cache expired pays to write all of it again. That
   is why rule 2 includes going idle.
@@ -255,14 +256,18 @@ Two settings in `~/.claude/settings.json` carry it:
     }
 
 The first turns a full context into a hard stop, which is what the status
-line's colour bands assume. The second is Director's opt-in reminder to hand
-off once a session passes that many tokens: set it to wherever you start
-looking for a boundary, and leave it out if you don't run Director.
+line's colour bands assume. A settings scope that outranks the user file can
+turn autocompact back on, so look there if a session compacts anyway. The
+second is Director's opt-in reminder to hand off once a session passes that
+many tokens: set it to wherever you start looking for a boundary, and leave
+it out if you don't run Director.
 
-`AGENT_BEHAVIOR.md` tells a Claude Code main loop the same thing in its
-"Session lifecycle" bullet: autocompact is off, and a flagged context means a
-handoff at the next boundary. If you keep autocompact on, delete that bullet
-from your fork: Claude Code's own prompt already covers that case.
+`AGENT_BEHAVIOR.md` tells a Fable, Mythos or Opus main loop in Claude Code
+the same thing in its "Session lifecycle" bullet: autocompact is off, and a
+flagged context means a handoff at the next boundary. Sonnet and Haiku main
+loops do not load that section. If you keep autocompact on, delete the
+bullet's first sentence from your fork: Claude Code's own prompt already
+covers that case, and the rest of the bullet still applies.
 
 ## Optional: delegate-build review lanes
 
