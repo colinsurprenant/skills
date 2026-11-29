@@ -115,15 +115,16 @@ same model: the prompt varies with model and session settings, so a
 cross-model diff is noise, not drift. No local snapshot yet, or a different
 model? This run is the baseline — audit the full prompt.
 
-One directive is checked on every run, whatever the diff shows. MAIN LOOP:
-DELEGATION's Session lifecycle bullet says auto-compaction is off, a
-deliberate conflict with the prompt's context-management paragraph (a long
-conversation is summarized, no need to hand off mid-task). The prompt carried
-that paragraph with auto-compaction off (observed 2026-11-29, Claude Code
-2.1.332), so the prompt cannot settle it: check whether auto-compaction is
-off in the session's effective configuration. Off: the bullet stands, and
-Step 4 does not flag it. On: the bullet's first sentence is stale and goes;
-the rest still says how to hand off.
+One sentence is checked on every run, whatever the diff shows. The first
+sentence of MAIN LOOP: DELEGATION's Session lifecycle bullet says
+auto-compaction is off, a deliberate conflict with the prompt's
+context-management paragraph (a long conversation is summarized, no need to
+hand off mid-task) for as long as the prompt carries that paragraph. It did
+with auto-compaction off (observed 2026-11-29, Claude Code 2.1.332), so the
+prompt cannot settle that sentence: check whether auto-compaction is off in
+the session's effective configuration. Off: the sentence stands, and Step 4
+does not flag it for this conflict. On: the sentence is stale and goes. The
+rest of the bullet is an ordinary directive, judged in Step 4 like any other.
 
 ## Step 4 — Classify
 
