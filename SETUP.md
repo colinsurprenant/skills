@@ -3,7 +3,9 @@
 This repo is a menu, not a bundle. Claude Code plus a handful of symlinks is
 the whole required install; everything else (Codex, OpenCode, Kimi,
 sandboxing, the status line) is optional and independent. A tool you don't
-have retires the one lane that needs it and changes nothing else.
+have retires the one lane that needs it and changes nothing else. One setting
+rides along with the behavior file, which assumes autocompact is off: see
+Context strategy below.
 
 Platform note: the sandboxed review lanes use macOS Seatbelt through
 Anthropic's sandbox runtime, so those are macOS only. Every other part of the
@@ -215,6 +217,62 @@ The context bar reports raw tokens against the full window, and its colour
 bands assume autocompact is off, so they mark proximity to a hard wall. With
 autocompact enabled your session compacts well before the top bands, and the
 number no longer predicts when.
+
+## Context strategy
+
+`AGENT_BEHAVIOR.md` assumes autocompact is off. Its "Session lifecycle"
+bullet tells a Fable, Mythos or Opus main loop in Claude Code that a full
+context stops the session, and that a flagged context means a handoff at the
+next boundary. Sonnet and Haiku main loops do not load that section. Either
+turn autocompact off as shown below, or delete from your fork the bullet's
+first sentence, the one that says auto-compaction is off: Claude Code's own
+prompt already covers the autocompact case, and the rest of the bullet still
+applies.
+
+The reasoning: I end a long session with a handoff to a fresh one, not with
+a compaction. The rules, most important first:
+
+1. Keep bulk out of the main session. Delegation does this: see MAIN LOOP:
+   DELEGATION in `AGENT_BEHAVIOR.md`.
+2. Hand off at a workstream boundary, and before leaving a session idle.
+3. Read context size as cost, not as a quality limit.
+4. Keep autocompact off. One manual `/compact` is a tolerable fallback, but
+   never compact a session that was already compacted: hand off instead.
+
+Why:
+
+- **Facts live outside the session**: Director (a separate
+  session-coordination CLI of mine, not part of this repo) keeps decisions
+  and open items in an append-only log, so they survive a compaction, a
+  `/clear` or a harness restart.
+- **Recorded facts do not cascade**: a second compaction works on a window
+  that already holds the first summary, so what was summarized once can be
+  summarized again, further from the source each time. A log entry is
+  written once, by the session that had the full context, and stays as
+  written: whatever a later session is shown of it is cut from the original,
+  not from an earlier summary. The handoff note is the exception: each
+  handoff rewrites it, so whatever must outlive the next one belongs in a
+  log entry.
+- **Size is priced**: every turn re-sends the whole context, and a session
+  resumed after its prompt cache expired pays to write all of it again. That
+  is why rule 2 includes going idle.
+
+Whether a large context degrades the model by itself is not something this
+relies on either way.
+
+Two settings in `~/.claude/settings.json` carry it:
+
+    "autoCompactEnabled": false,
+    "env": {
+      "DIRECTOR_HANDOFF_NUDGE_TOKENS": "600000"
+    }
+
+The first turns a full context into a hard stop, which is what the status
+line's colour bands assume. A settings scope that outranks the user file can
+turn autocompact back on, so look there if a session compacts anyway. The
+second is Director's opt-in reminder to hand off once a session passes that
+many tokens: set it to wherever you start looking for a boundary, and leave
+it out if you don't run Director.
 
 ## Optional: delegate-build review lanes
 
