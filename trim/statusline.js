@@ -36,7 +36,8 @@ process.stdin.on('end', () => {
     // What the display measures against. With auto-compaction on and a window
     // configured, that is the point where compaction fires; otherwise the
     // model's full window. The input carries no such point, so compact-point.js
-    // works it out from the environment and the user settings file.
+    // works it out from this process's environment, which is the session's,
+    // and the user settings file.
     const settings = readUserSettings();
     const cp = compactPoint({ settings, modelId: data.model?.id, contextWindow: windowSize });
     const limit = cp.point || windowSize;
@@ -123,7 +124,7 @@ process.stdin.on('end', () => {
       const warnAt = Math.min(100_000, 0.70 * win);
       const critAt = Math.min(200_000, 0.80 * win);
       const redAt = Math.min(300_000, 0.90 * win);
-      const nudge = nudgeTokens(settings, process.env);
+      const nudge = nudgeTokens(process.env);
       const skullAt = cp.point
         ? Math.max(redAt, Math.min(nudge || 0.80 * win, 0.95 * win))
         : Math.min(500_000, 0.95 * win);

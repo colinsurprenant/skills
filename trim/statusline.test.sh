@@ -7,7 +7,7 @@
 # missing token counts, and when the colour did not, a 97% bar rendered green.
 # Every case below is a rendered payload, not a reading of the arithmetic.
 #
-# The script reads the user settings file and five environment variables, so
+# The script reads the user settings file and six environment variables, so
 # each case runs against a settings file written here, with those variables
 # cleared: the result does not depend on the machine it runs on.
 #
@@ -27,7 +27,7 @@ S=${STATUSLINE:-$dir/statusline.js}
 
 cfg="$(mktemp -d "${TMPDIR:-/tmp}/statusline-test-XXXXXX")" || exit 1
 trap 'rm -rf "$cfg"' EXIT
-unset CLAUDE_AUTOCOMPACT_PCT_OVERRIDE CLAUDE_CODE_AUTO_COMPACT_WINDOW DISABLE_AUTO_COMPACT DISABLE_COMPACT DIRECTOR_HANDOFF_NUDGE_TOKENS
+unset CLAUDE_AUTOCOMPACT_PCT_OVERRIDE CLAUDE_CODE_AUTO_COMPACT_WINDOW DISABLE_AUTO_COMPACT DISABLE_COMPACT DIRECTOR_HANDOFF_NUDGE_TOKENS DIRECTOR_DISABLE
 export CLAUDE_CONFIG_DIR="$cfg"
 
 render() { printf '%s' "$1" | node "$S" 2>/dev/null; }
@@ -100,7 +100,10 @@ t "1M, exactly critAt 200k" "$(p1m 200000)" ORANGE
 t "1M, exactly redAt 300k" "$(p1m 300000)" RED
 t "1M, exactly skullAt 500k" "$(p1m 500000)" SKULL
 
-settings '{"autoCompactEnabled":true,"autoCompactWindow":750000,"env":{"DIRECTOR_HANDOFF_NUDGE_TOKENS":"600000"}}'
+# The nudge is exported, as a session has it: Claude Code writes the settings
+# env block into the environment the status line runs in.
+settings '{"autoCompactEnabled":true,"autoCompactWindow":750000}'
+export DIRECTOR_HANDOFF_NUDGE_TOKENS=600000
 echo "=== auto-compaction on, 750k window, nudge at 600k: measured against 717k ==="
 t "100k tokens" "$(p1m 100000)" YELLOW 717k 14%
 t "400k tokens" "$(p1m 400000)" RED 717k 56%
@@ -117,14 +120,22 @@ t "remaining 30%, no usage: 525k" "{$M,\"context_window\":{\"remaining_percentag
 t "remaining 20%, no usage: 600k, the nudge" "{$M,\"context_window\":{\"remaining_percentage\":20,$W1M}}" SKULL "" 84%
 t "remaining 90%, no usage: 75k" "{$M,\"context_window\":{\"remaining_percentage\":90,$W1M}}" GREEN "" 10%
 
+unset DIRECTOR_HANDOFF_NUDGE_TOKENS
 settings '{"autoCompactWindow":750000}'
 echo "=== on by default, no nudge: skull at 80% of the point (573.6k) ==="
 t "570k tokens" "$(p1m 570000)" RED 717k
 t "575k tokens" "$(p1m 575000)" SKULL 717k
 
-settings '{"autoCompactWindow":750000,"env":{"DIRECTOR_HANDOFF_NUDGE_TOKENS":"600k"}}'
-echo "=== a nudge Director would ignore is no nudge: skull back at 80% of the point ==="
+echo "=== no nudge where Director would have none: skull back at 80% of the point ==="
+export DIRECTOR_HANDOFF_NUDGE_TOKENS=600k
 t "575k tokens, nudge written as 600k" "$(p1m 575000)" SKULL 717k 80%
+export DIRECTOR_HANDOFF_NUDGE_TOKENS=600000 DIRECTOR_DISABLE=1
+t "575k tokens, Director switched off" "$(p1m 575000)" SKULL 717k 80%
+export DIRECTOR_DISABLE=0
+t "575k tokens, DIRECTOR_DISABLE=0 is on" "$(p1m 575000)" RED 717k 80%
+unset DIRECTOR_HANDOFF_NUDGE_TOKENS DIRECTOR_DISABLE
+settings '{"autoCompactWindow":750000,"env":{"DIRECTOR_HANDOFF_NUDGE_TOKENS":"600000"}}'
+t "575k tokens, nudge only in the settings file" "$(p1m 575000)" SKULL 717k 80%
 
 settings '{"autoCompactWindow":50000}'
 echo "=== a window under the documented 100k minimum is not a window ==="
@@ -178,6 +189,8 @@ t "so does a provider-specific id" "$(mid us.anthropic.claude-test-1-20261101-v1
 t "and a prefixed, @-dated one" "$(mid anthropic/claude-test-1@20261101)" RED 717k
 settings '{"autoCompactWindow":500000,"modelSettings":{"claude-test-1":{"autoCompactWindow":750000},"claude-test-1-20261101":{"autoCompactWindow":300000}}}'
 t "an exact key wins over the canonical one" "$(mid claude-test-1-20261101)" SKULL 267k
+settings '{"modelSettings":{"claude-test-1":{"autoCompactWindow":300000},"us.anthropic.claude-test-1-v1:0":{"autoCompactWindow":750000}}}'
+t "a half-stripped key does not: canonical" "$(mid 'us.anthropic.claude-test-1-v1:0[1m]')" SKULL 267k
 settings '{"autoCompactWindow":500000,"modelSettings":{"claude-test-1":{"autoCompactWindow":750000}}}'
 
 # The ordering check restates the formula rather than importing it (statusline.js

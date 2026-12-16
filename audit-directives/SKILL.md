@@ -124,8 +124,8 @@ hand off mid-task) was there with auto-compaction off (observed 2026-11-29,
 Claude Code 2.1.332), so it does not follow the setting. Check whether
 auto-compaction is on in the session's effective configuration. What decides
 it includes `autoCompactEnabled` in the user settings file (on when absent),
-any settings scope that outranks it, and `DISABLE_AUTO_COMPACT` in the
-environment. The sentence stands when it says what the configuration is, and
+any settings scope that outranks it, and `DISABLE_AUTO_COMPACT` or
+`DISABLE_COMPACT` in the environment. The sentence stands when it says what the configuration is, and
 is stale when it says the opposite. Stale in this repository's wording means
 auto-compaction has been turned off: a full context then stops the session,
 and the whole bullet needs rewriting for that case, not only its first

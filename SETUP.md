@@ -248,8 +248,8 @@ flagged context means writing a handoff at the next boundary, and what to do
 after a compaction. Sonnet and Haiku main loops do not load that section. If
 you run with auto-compaction off, a full context stops the session instead,
 and the bullet no longer fits: rewrite it in your fork so that a flagged
-context means handing off before the wall. Keep its last sentence, since a
-manual `/compact` is still a compaction.
+context means handing off before the wall. Keep its last sentence for as
+long as a manual `/compact` is still possible.
 
 The reasoning: I end a long session with a handoff to a fresh one, and keep
 compaction under it for the times nobody is there to pick the moment. The
@@ -299,7 +299,8 @@ These settings in `~/.claude/settings.json` carry it:
     }
 
 - `autoCompactEnabled` is on by default. It is spelled out here because the
-  behavior file depends on it.
+  behavior file depends on it. `DISABLE_AUTO_COMPACT` or `DISABLE_COMPACT`
+  in the environment turns compaction off whatever this key says.
 - `idleCompaction` off keeps Claude Code from compacting a session because
   it sat idle.
 - `autoCompactWindow` sets where the net sits, in tokens, 100000 at least. A
