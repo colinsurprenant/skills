@@ -127,8 +127,9 @@ it includes `autoCompactEnabled` in the user settings file (on when absent),
 any settings scope that outranks it, and `DISABLE_AUTO_COMPACT` in the
 environment. The sentence stands when it says what the configuration is, and
 is stale when it says the opposite. Stale in this repository's wording means
-auto-compaction is off: a full context then stops the session, and the whole
-bullet needs rewriting for that case, not only its first sentence. The rest
+auto-compaction has been turned off: a full context then stops the session,
+and the whole bullet needs rewriting for that case, not only its first
+sentence. The rest
 of the bullet is an ordinary directive, judged in Step 4 like any other.
 
 ## Step 4 — Classify

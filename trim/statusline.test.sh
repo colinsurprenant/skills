@@ -122,6 +122,14 @@ echo "=== on by default, no nudge: skull at 80% of the point (573.6k) ==="
 t "570k tokens" "$(p1m 570000)" RED 717k
 t "575k tokens" "$(p1m 575000)" SKULL 717k
 
+settings '{"autoCompactWindow":750000,"env":{"DIRECTOR_HANDOFF_NUDGE_TOKENS":"600k"}}'
+echo "=== a nudge Director would ignore is no nudge: skull back at 80% of the point ==="
+t "575k tokens, nudge written as 600k" "$(p1m 575000)" SKULL 717k 80%
+
+settings '{"autoCompactWindow":50000}'
+echo "=== a window under the documented 100k minimum is not a window ==="
+t "1M, 400k tokens" "$(p1m 400000)" RED 1M 40%
+
 settings '{}'
 echo "=== on, no window configured: nothing to measure against but the full window ==="
 t "1M, 400k tokens" "$(p1m 400000)" RED 1M

@@ -6,7 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const { readUserSettings, compactPoint, tokens, envVar } = require('./compact-point.js');
+const { readUserSettings, compactPoint, nudgeTokens } = require('./compact-point.js');
 
 // Read JSON from stdin
 let input = '';
@@ -58,6 +58,9 @@ process.stdin.on('end', () => {
       // percentage is measured against the auto-compact window when
       // auto-compaction is on (Claude Code 2.1.336 and later) and against the
       // full window otherwise, so it is turned back into tokens on that base.
+      // Two cases stay approximate: an older Claude Code, and auto-compaction
+      // on with no window configured, where the base is a window Claude Code
+      // picked and the full window stands in for it.
       const pctBase = cp.point ? cp.window : win;
       const effTokens = limit && usedTokens > 0
         ? usedTokens
@@ -113,13 +116,14 @@ process.stdin.on('end', () => {
       //   is next". It sits at the handoff nudge (DIRECTOR_HANDOFF_NUDGE_TOKENS),
       //   or at 80% of the point when no nudge is set, and in both cases never
       //   below the red threshold and never above 95% of the point.
-      // - Limit is the full window (auto-compaction off, or no window
-      //   configured): the wall is terminal, and the skull sits at 500k, or at
-      //   95% of a smaller window.
+      // - Limit is the full window: the skull sits at 500k, or at 95% of a
+      //   smaller window. With auto-compaction off that wall is terminal. With
+      //   it on and no window configured, Claude Code compacts at a point this
+      //   script does not know, somewhere under the wall.
       const warnAt = Math.min(100_000, 0.70 * win);
       const critAt = Math.min(200_000, 0.80 * win);
       const redAt = Math.min(300_000, 0.90 * win);
-      const nudge = tokens(envVar('DIRECTOR_HANDOFF_NUDGE_TOKENS', settings, process.env));
+      const nudge = nudgeTokens(settings, process.env);
       const skullAt = cp.point
         ? Math.max(redAt, Math.min(nudge || 0.80 * win, 0.95 * win))
         : Math.min(500_000, 0.95 * win);

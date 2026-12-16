@@ -18,30 +18,54 @@ const os = require('os');
 // and a 1M window "at about 967K" (model-config, read 2026-12-16). Both sit
 // about 33K under the window, so that is the estimate used here.
 const HEADROOM_TOKENS = 33_000;
+// The documented minimum for an auto-compact window (settings-reference).
+const MIN_WINDOW_TOKENS = 100_000;
 
 function settingsPath() {
   const dir = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
   return path.join(dir, 'settings.json');
 }
 
-function readUserSettings() {
+// The user settings file and how the read went: 'ok', 'missing', or
+// 'unreadable' (there, but not a JSON object). The status line carries on with
+// defaults either way; doctor reports the difference.
+function loadUserSettings() {
+  let text;
   try {
-    const s = JSON.parse(fs.readFileSync(settingsPath(), 'utf8'));
-    return s && typeof s === 'object' ? s : {};
+    text = fs.readFileSync(settingsPath(), 'utf8');
   } catch (e) {
-    return {};
+    return { settings: {}, state: e && e.code === 'ENOENT' ? 'missing' : 'unreadable' };
   }
+  try {
+    const s = JSON.parse(text);
+    if (s && typeof s === 'object' && !Array.isArray(s)) return { settings: s, state: 'ok' };
+  } catch (e) {
+    // falls through
+  }
+  return { settings: {}, state: 'unreadable' };
+}
+
+function readUserSettings() {
+  return loadUserSettings().settings;
 }
 
 // A token count: a number, or a string such as "750000", "750k" or "1M".
 function tokens(v) {
-  if (typeof v === 'number') return Number.isFinite(v) && v > 0 ? Math.round(v) : null;
-  if (typeof v !== 'string') return null;
-  const m = v.trim().match(/^(\d+(?:\.\d+)?)\s*([kKmM]?)$/);
-  if (!m) return null;
-  const mult = { '': 1, k: 1_000, m: 1_000_000 }[m[2].toLowerCase()];
-  const n = Math.round(Number(m[1]) * mult);
-  return n > 0 ? n : null;
+  let n = null;
+  if (typeof v === 'number') {
+    n = Math.round(v);
+  } else if (typeof v === 'string') {
+    const m = v.trim().match(/^(\d+(?:\.\d+)?)\s*([kKmM]?)$/);
+    if (m) n = Math.round(Number(m[1]) * { '': 1, k: 1_000, m: 1_000_000 }[m[2].toLowerCase()]);
+  }
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+}
+
+// An auto-compact window: a token count at or above the documented minimum.
+// Anything else is treated as not configured.
+function windowTokens(v) {
+  const n = tokens(v);
+  return n != null && n >= MIN_WINDOW_TOKENS ? n : null;
 }
 
 // A variable from the process environment, else from the settings env block.
@@ -50,6 +74,15 @@ function envVar(name, settings, env) {
   if (v != null && v !== '') return v;
   const s = settings.env && settings.env[name];
   return s != null && s !== '' ? String(s) : null;
+}
+
+// The handoff nudge, read the way Director reads it: a whole number of
+// tokens, digits only. Director ignores any other value, so "600k" is no nudge.
+function nudgeTokens(settings, env) {
+  const raw = envVar('DIRECTOR_HANDOFF_NUDGE_TOKENS', settings, env);
+  if (raw == null || !/^\d+$/.test(raw.trim())) return null;
+  const n = Number(raw.trim());
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
 }
 
 function autoCompactOn(settings, env) {
@@ -69,34 +102,37 @@ function pctOverride(settings, env) {
 
 // Tokens at which compaction fires for a window: the default threshold, or
 // the override's percentage of the window when that comes first. A higher
-// override stops at the default threshold. Null for a window too small to
-// leave a point above zero; the documented minimum window is 100000.
+// override stops at the default threshold.
 function pointFor(window, pct) {
   const base = window - HEADROOM_TOKENS;
   const point = pct == null ? base : Math.min(base, Math.round((window * pct) / 100));
   return point > 0 ? point : null;
 }
 
-// True when the user file registers pre-compact.sh under hooks.PreCompact.
+// True when the user file has a hooks.PreCompact command that ends in the
+// hook's file name. It reads the command as text, not as shell: enough to
+// tell a registered hook from none, or from one under another event.
 function preCompactHookConfigured(settings) {
   const groups = settings.hooks && Array.isArray(settings.hooks.PreCompact) ? settings.hooks.PreCompact : [];
-  return groups.some((g) => g && Array.isArray(g.hooks)
-    && g.hooks.some((h) => h && typeof h.command === 'string' && h.command.includes('pre-compact.sh')));
+  return groups.some((g) => g && Array.isArray(g.hooks) && g.hooks.some((h) => h
+    && (h.type == null || h.type === 'command')
+    && typeof h.command === 'string'
+    && /(^|[/\s])pre-compact\.sh$/.test(h.command.replace(/["']/g, '').trim())));
 }
 
 // The configured window for one model: the env variable beats a per-model
 // modelSettings line, which beats the top-level key in the same file.
 function windowFor(modelId, settings, env) {
-  const fromEnv = tokens(envVar('CLAUDE_CODE_AUTO_COMPACT_WINDOW', settings, env));
+  const fromEnv = windowTokens(envVar('CLAUDE_CODE_AUTO_COMPACT_WINDOW', settings, env));
   if (fromEnv) return { window: fromEnv, source: 'CLAUDE_CODE_AUTO_COMPACT_WINDOW' };
   const ms = settings.modelSettings || {};
   const id = modelId || '';
   // The status line can name a model with a suffix such as "[1m]".
   for (const key of [id, id.replace(/\[[^\]]*\]$/, '')]) {
-    const w = key && ms[key] ? tokens(ms[key].autoCompactWindow) : null;
+    const w = key && ms[key] ? windowTokens(ms[key].autoCompactWindow) : null;
     if (w) return { window: w, source: `modelSettings.${key}` };
   }
-  const top = tokens(settings.autoCompactWindow);
+  const top = windowTokens(settings.autoCompactWindow);
   return top ? { window: top, source: 'autoCompactWindow' } : { window: null, source: null };
 }
 
@@ -114,46 +150,56 @@ function compactPoint({ settings = readUserSettings(), env = process.env, modelI
   return { enabled, window, source, pct, point };
 }
 
-module.exports = { HEADROOM_TOKENS, settingsPath, readUserSettings, tokens, envVar, pctOverride, pointFor, compactPoint };
+module.exports = { HEADROOM_TOKENS, MIN_WINDOW_TOKENS, settingsPath, readUserSettings, nudgeTokens, pctOverride, pointFor, compactPoint };
 
 // `node compact-point.js --doctor` prints the facts bin/doctor reports, one
 // `key<TAB>value` per line. With no session to ask, it reports the lowest
 // point among the windows the user file configures, not bounded by any
-// model's context: a session on a model smaller than its window compacts
+// model's context: a session on a model smaller than its window can compact
 // earlier than this says.
 if (require.main === module && process.argv[2] === '--doctor') {
-  const settings = readUserSettings();
+  const { settings, state } = loadUserSettings();
   const env = process.env;
   const pct = pctOverride(settings, env);
-  const fromEnv = tokens(envVar('CLAUDE_CODE_AUTO_COMPACT_WINDOW', settings, env));
-  const windows = [];
-  if (fromEnv) {
-    windows.push({ window: fromEnv, source: 'CLAUDE_CODE_AUTO_COMPACT_WINDOW' });
-  } else {
-    for (const [id, m] of Object.entries(settings.modelSettings || {})) {
-      const w = m ? tokens(m.autoCompactWindow) : null;
-      if (w) windows.push({ window: w, source: `modelSettings.${id}` });
+
+  // Every window the configuration names, with the value as written. A valid
+  // env variable beats the rest, so it then stands alone. "auto" on a
+  // per-model line is a documented value that leaves the choice to Claude Code.
+  const named = [];
+  const envRaw = envVar('CLAUDE_CODE_AUTO_COMPACT_WINDOW', settings, env);
+  if (envRaw != null) named.push({ source: 'CLAUDE_CODE_AUTO_COMPACT_WINDOW', raw: envRaw });
+  for (const [id, m] of Object.entries(settings.modelSettings || {})) {
+    if (m && m.autoCompactWindow != null && m.autoCompactWindow !== 'auto') {
+      named.push({ source: `modelSettings.${id}`, raw: m.autoCompactWindow });
     }
-    const top = tokens(settings.autoCompactWindow);
-    if (top) windows.push({ window: top, source: 'autoCompactWindow' });
   }
-  const lowest = windows
+  if (settings.autoCompactWindow != null) named.push({ source: 'autoCompactWindow', raw: settings.autoCompactWindow });
+  let valid = named.map((w) => ({ ...w, window: windowTokens(w.raw) })).filter((w) => w.window);
+  const bad = named.filter((w) => !windowTokens(w.raw));
+  if (valid.length && valid[0].source === 'CLAUDE_CODE_AUTO_COMPACT_WINDOW') valid = [valid[0]];
+  const lowest = valid
     .map((w) => ({ ...w, point: pointFor(w.window, pct) }))
     .filter((w) => w.point != null)
     .sort((a, b) => a.point - b.point)[0];
+
   const pctRaw = envVar('CLAUDE_AUTOCOMPACT_PCT_OVERRIDE', settings, env);
   const pctInEnv = env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE != null && env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE !== '';
+  const nudge = nudgeTokens(settings, env);
   const out = {
     settings: settingsPath(),
+    settings_state: state,
     enabled: autoCompactOn(settings, env) ? 1 : 0,
     precompact_hook: preCompactHookConfigured(settings) ? 1 : 0,
-    pct_raw: pctRaw == null ? '' : pctRaw.replace(/[\t\n\r]/g, ' '),
+    pct_raw: pctRaw == null ? '' : pctRaw,
     pct: pct == null ? '' : pct,
     pct_where: pctRaw == null ? '' : pctInEnv ? 'env' : 'settings',
     window: lowest ? lowest.window : '',
     source: lowest ? lowest.source : '',
     point: lowest ? lowest.point : '',
-    nudge: tokens(envVar('DIRECTOR_HANDOFF_NUDGE_TOKENS', settings, env)) || '',
+    window_bad: bad.length ? `${bad[0].source} = ${JSON.stringify(bad[0].raw)}` : '',
+    nudge: nudge == null ? '' : nudge,
+    nudge_raw: envVar('DIRECTOR_HANDOFF_NUDGE_TOKENS', settings, env) || '',
   };
-  for (const [k, v] of Object.entries(out)) process.stdout.write(`${k}\t${v}\n`);
+  // One record per line: a value never carries a tab or a line break.
+  for (const [k, v] of Object.entries(out)) process.stdout.write(`${k}\t${String(v).replace(/[\t\n\r]/g, ' ')}\n`);
 }

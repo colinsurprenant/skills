@@ -210,7 +210,7 @@ why the GPT lane is not offered from Codex.
 ## Optional: status line
 
 Needs `node`. In `~/.claude/settings.json`, the one place that needs a literal
-path; point it at your clone:
+path to your clone:
 
     "statusLine": {
       "type": "command",
@@ -222,15 +222,19 @@ when auto-compaction is on and a window is configured, and against the
 model's full window otherwise. The colours at 100K, 200K and 300K mark cost.
 The last band, a blinking skull, means a handoff is due and compaction is
 next: it starts at the handoff nudge when one is set, and at 80% of the
-compaction point when none is. With auto-compaction off, or with no window
-configured, it starts at 500K and marks a hard wall. On a small window every
-threshold is capped at a share of what the bar measures against (70%, 80%
-and 90% for the colours, 95% for the skull), and the skull never starts
-before the last colour.
+compaction point when none is. With auto-compaction off it starts at 500K and
+marks a hard wall. With auto-compaction on and no window configured the
+script has no point to measure against: it shows the same display, although
+Claude Code will compact somewhere under that wall. In every case the skull
+starts no earlier than the last colour and no later than 95% of what the bar
+measures against, and on a small window the colours are capped as well, at
+70%, 80% and 90% of it.
 
 The script works the compaction point out by itself, since the status line
-input does not carry it. It reads the environment and `~/.claude/settings.json`
-only, so a settings scope that outranks the user file can move the real point.
+input does not carry it. It reads the environment and the user settings file
+only (`~/.claude/settings.json`, or the one under `CLAUDE_CONFIG_DIR` when
+that is set), so a settings scope that outranks the user file can move the
+real point.
 It also estimates: the Claude Code docs give no rule for where compaction
 fires inside the window, only two examples that both sit about 33K under it,
 and the script subtracts that.
@@ -298,7 +302,7 @@ These settings in `~/.claude/settings.json` carry it:
   behavior file depends on it.
 - `idleCompaction` off keeps Claude Code from compacting a session because
   it sat idle.
-- `autoCompactWindow` sets where the net sits, in tokens. A
+- `autoCompactWindow` sets where the net sits, in tokens, 100000 at least. A
   `modelSettings.<model id>` line with its own `autoCompactWindow` takes
   precedence over the top-level key in the same file, and the
   `CLAUDE_CODE_AUTO_COMPACT_WINDOW` variable over both. With none of them
@@ -309,7 +313,9 @@ These settings in `~/.claude/settings.json` carry it:
   session passes that many tokens. Keep it under the point where compaction
   fires, so the handoff is written first, and leave it out if you don't run
   Director. On a model whose context is smaller than the window, compaction
-  fires near the top of that context, before a nudge set for the window.
+  fires near the top of that context, which can be before a nudge set for
+  the window. Director reads the value as a whole number of tokens: digits
+  only, no `600k`.
 
 A settings scope that outranks the user file can change any of these, so
 look there if a session compacts somewhere else. So can a
@@ -318,7 +324,9 @@ started from that shell, a value from 1 to 100 moves the cut to that
 percentage of the window, when that is under the default point. `bin/doctor`
 reports the variable, and reports a nudge that does not come before the
 compaction. It works from the user settings file, so it cannot see a model
-with a context smaller than the window.
+with a context smaller than the window. Where `CLAUDE_CONFIG_DIR` is set,
+the settings file meant throughout this section is the one in that
+directory.
 
 The hook is the last piece. `bin/install` links it at
 `~/.claude/hooks/pre-compact.sh`, and this entry in `~/.claude/settings.json`
@@ -345,8 +353,8 @@ prints a short list of what the summary has to keep: who the session is,
 what it was doing and what comes next, what is in flight, what it waits on,
 and the instructions it was given that are recorded nowhere else. Claude Code
 uses that output as instructions for the summary. The two lines about
-Director are printed only where the `director` command is installed and its
-hooks are not switched off. The hook
+Director are printed only where the `director` command is installed and
+`DIRECTOR_DISABLE` does not switch it off. The hook
 never blocks a compaction. The docs do not say how its output combines with a
 "Compact Instructions" section in a project's own `CLAUDE.md`, so if you rely
 on both, run a manual `/compact` and read the summary.

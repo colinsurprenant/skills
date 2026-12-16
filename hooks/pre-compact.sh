@@ -28,15 +28,16 @@ trigger=${trigger//[$ctl]/ }; session=${session//[$ctl]/ }; cwd=${cwd//[$ctl]/ }
 
 { echo "[$(date '+%Y-%m-%d %H:%M:%S %z')] compaction trigger=${trigger:-unknown} cwd=${cwd:-unknown} session=${session:-unknown}" >> "$logfile"; } 2>/dev/null
 
-# The Director lines go out only where Director is installed and its hooks
-# are not switched off: a session without it has no handoff id to keep and no
-# digest coming back.
+# The Director lines go out only where Director is installed and not switched
+# off: a session without it has no handoff id to keep. DIRECTOR_DISABLE is
+# read by Director's own rule: only 1 and true, in any case, switch it off.
 director_keep=""
 director_drop=""
-if command -v director >/dev/null 2>&1 && [ -z "${DIRECTOR_DISABLE:-}" ]; then
+director_off=$(printf '%s' "${DIRECTOR_DISABLE:-}" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')
+if command -v director >/dev/null 2>&1 && [ "$director_off" != 1 ] && [ "$director_off" != true ]; then
   director_keep="- the id of your own last Director handoff, and the id and time of the last log entry you read;
 "
-  director_drop=", and the Director digest: it is injected again after the compaction, and the log holds it either way"
+  director_drop=", and the Director digest, which the log still holds"
 fi
 
 cat <<EOF
