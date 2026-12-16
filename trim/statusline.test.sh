@@ -144,9 +144,17 @@ export CLAUDE_CODE_AUTO_COMPACT_WINDOW=400000
 t "the env variable beats both" "$(p1m 250000)" ORANGE 367k
 export CLAUDE_CODE_AUTO_COMPACT_WINDOW=50000
 t "an env count under 100k reads as 100k" "$(p1m 50000)" YELLOW 67k 75%
+export CLAUDE_CODE_AUTO_COMPACT_WINDOW=0
+t "an env count of 0 reads as 100k too" "$(p1m 50000)" YELLOW 67k 75%
 export CLAUDE_CODE_AUTO_COMPACT_WINDOW=lots
 t "an unusable env value is ignored" "$(p1m 300000)" RED 717k
 unset CLAUDE_CODE_AUTO_COMPACT_WINDOW
+settings '{"autoCompactWindow":750000,"modelSettings":{"claude-test-1":{"autoCompactWindow":50000}}}'
+t "an unusable per-model value: unknown, no fallback" "$(p1m 300000)" RED 1M 30%
+settings '{"autoCompactWindow":"750k"}'
+t "a settings window is a number, not 750k" "$(p1m 300000)" RED 1M 30%
+settings '{"autoCompactWindow":99999.5}'
+t "a settings window is a whole number" "$(p1m 300000)" RED 1M 30%
 settings '{"autoCompactWindow":750000,"modelSettings":{"claude-test-1":{"autoCompactWindow":"auto"}}}'
 t "per-model auto beats the top-level key: unknown" "$(p1m 300000)" RED 1M 30%
 t "another model still gets the top-level key" "{\"model\":{\"id\":\"claude-other\"},\"context_window\":{\"remaining_percentage\":50,$W1M,$(u 300000)}}" RED 717k

@@ -389,7 +389,7 @@ check_link "$HOME/.claude/hooks/pre-compact.sh" hooks/pre-compact.sh "optional: 
 # the way the status line does (CLAUDE_CONFIG_DIR included), so a row never
 # rests on how that JSON happens to be spelled.
 cp_settings=""; cp_state=""; cp_enabled=""; cp_hook=""; cp_pct_raw=""; cp_pct=""; cp_pct_where=""
-cp_window=""; cp_source=""; cp_point=""; cp_window_bad=""; cp_nudge=""; cp_nudge_raw=""
+cp_window=""; cp_source=""; cp_point=""; cp_window_bad=""; cp_auto_models=""; cp_nudge=""; cp_nudge_raw=""
 if have node; then
   while IFS=$'\t' read -r cp_key cp_val; do
     case "$cp_key" in
@@ -404,6 +404,7 @@ if have node; then
       source)          cp_source="$cp_val" ;;
       point)           cp_point="$cp_val" ;;
       window_bad)      cp_window_bad="$cp_val" ;;
+      auto_models)     cp_auto_models="$cp_val" ;;
       nudge)           cp_nudge="$cp_val" ;;
       nudge_raw)       cp_nudge_raw="$cp_val" ;;
     esac
@@ -453,12 +454,15 @@ else
   # Where compaction fires, as far as the user file says. A session on a
   # model whose context is smaller than the window can compact earlier.
   if [ -n "$cp_window_bad" ]; then
-    row "auto-compact window" "$NO" "$cp_window_bad is not a usable window size (a settings key takes a token count of 100000 or more); it is left out below"
+    row "auto-compact window" "$NO" "$cp_window_bad is not a usable window size (a settings key takes a whole number of tokens, 100000 or more); it is left out below"
+  fi
+  if [ -n "$cp_auto_models" ]; then
+    row "auto-compact window" " n/a  " "\"auto\" for $cp_auto_models: Claude Code picks the window for a session on such a model, and the rows below do not cover it"
   fi
   if [ "$cp_enabled" != 1 ]; then
     row "compaction point" " n/a  " "auto-compaction is disabled"
   elif [ -z "$cp_point" ]; then
-    row "compaction point" " n/a  " "not known: no usable autoCompactWindow in $cp_file, so Claude Code picks the window"
+    row "compaction point" " n/a  " "not known: nothing in $cp_file or the environment gives a window size"
   else
     row "compaction point" "$OK" "near $cp_point ($cp_source, window $cp_window); can be earlier on a model with a smaller context"
   fi
@@ -467,7 +471,7 @@ else
   if [ -z "$cp_nudge_raw" ]; then
     row "handoff nudge before compaction" " n/a  " "no DIRECTOR_HANDOFF_NUDGE_TOKENS set (Director only)"
   elif [ -z "$cp_nudge" ]; then
-    row "handoff nudge before compaction" "$NO" "DIRECTOR_HANDOFF_NUDGE_TOKENS is '$cp_nudge_raw', not a whole number of tokens: Director ignores it"
+    row "handoff nudge before compaction" "$NO" "DIRECTOR_HANDOFF_NUDGE_TOKENS is '$cp_nudge_raw', not a positive whole number written in digits: Director ignores it"
   elif [ "$cp_enabled" != 1 ] || [ -z "$cp_point" ]; then
     row "handoff nudge before compaction" " n/a  " "nudge at $cp_nudge; no compaction point to compare it with"
   elif [ "$cp_nudge" -ge "$cp_point" ]; then

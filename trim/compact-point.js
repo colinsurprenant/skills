@@ -49,32 +49,23 @@ function readUserSettings() {
   return loadUserSettings().settings;
 }
 
-// A token count: a number, or a string such as "750000", "750k" or "1M".
-function tokens(v) {
-  let n = null;
-  if (typeof v === 'number') {
-    n = Math.round(v);
-  } else if (typeof v === 'string') {
-    const m = v.trim().match(/^(\d+(?:\.\d+)?)\s*([kKmM]?)$/);
-    if (m) n = Math.round(Number(m[1]) * { '': 1, k: 1_000, m: 1_000_000 }[m[2].toLowerCase()]);
-  }
-  return Number.isSafeInteger(n) && n > 0 ? n : null;
-}
-
-// An auto-compact window from a settings key: a token count at or above the
-// documented minimum. The docs do not say what Claude Code does with a
-// smaller one, so it is treated as not configured, and doctor flags it.
+// An auto-compact window from a settings key: a whole number of tokens at or
+// above the documented minimum. The docs do not say what Claude Code does
+// with any other value, so the window is then not known, and doctor flags it.
 function windowTokens(v) {
-  const n = tokens(v);
-  return n != null && n >= MIN_WINDOW_TOKENS ? n : null;
+  return Number.isSafeInteger(v) && v >= MIN_WINDOW_TOKENS ? v : null;
 }
 
-// The window from CLAUDE_CODE_AUTO_COMPACT_WINDOW. Claude Code reads a count
-// under the minimum as the minimum, and ignores a value that is not a usable
-// size (model-config, "Values and warnings"): null then, and the settings apply.
+// The window from CLAUDE_CODE_AUTO_COMPACT_WINDOW: a count such as "750000",
+// "750k" or "1M". Claude Code reads a count under the minimum as the minimum,
+// and ignores a value that is not a usable size (model-config, "Values and
+// warnings"): null then, and the settings apply.
 function envWindowTokens(settings, env) {
-  const n = tokens(envVar('CLAUDE_CODE_AUTO_COMPACT_WINDOW', settings, env));
-  return n == null ? null : Math.max(n, MIN_WINDOW_TOKENS);
+  const raw = envVar('CLAUDE_CODE_AUTO_COMPACT_WINDOW', settings, env);
+  const m = raw == null ? null : raw.trim().match(/^(\d+(?:\.\d+)?)\s*([kKmM]?)$/);
+  if (!m) return null;
+  const n = Math.round(Number(m[1]) * { '': 1, k: 1_000, m: 1_000_000 }[m[2].toLowerCase()]);
+  return Number.isSafeInteger(n) ? Math.max(n, MIN_WINDOW_TOKENS) : null;
 }
 
 // A variable from the process environment, else from the settings env block.
@@ -132,7 +123,9 @@ function preCompactHookConfigured(settings) {
 // The configured window for one model: the env variable beats a per-model
 // modelSettings line, which beats the top-level key in the same file. A
 // per-model "auto" also beats the top-level key: it hands the choice back to
-// Claude Code, so the window is then not known here.
+// Claude Code, so the window is then not known here. Nor is it known when the
+// key that applies holds anything but a usable size: the lookup stops there
+// and does not guess that Claude Code falls back to the next key.
 function windowFor(modelId, settings, env) {
   const fromEnv = envWindowTokens(settings, env);
   if (fromEnv) return { window: fromEnv, source: 'CLAUDE_CODE_AUTO_COMPACT_WINDOW' };
@@ -141,18 +134,17 @@ function windowFor(modelId, settings, env) {
   // The status line can name a model with a suffix such as "[1m]".
   for (const key of [id, id.replace(/\[[^\]]*\]$/, '')]) {
     const raw = key && ms[key] ? ms[key].autoCompactWindow : null;
-    if (raw === 'auto') return { window: null, source: `modelSettings.${key}` };
-    const w = windowTokens(raw);
-    if (w) return { window: w, source: `modelSettings.${key}` };
+    if (raw != null) return { window: windowTokens(raw), source: `modelSettings.${key}` };
   }
   const top = windowTokens(settings.autoCompactWindow);
   return top ? { window: top, source: 'autoCompactWindow' } : { window: null, source: null };
 }
 
 // The point for one session. `point` is null when auto-compaction is disabled
-// or no window is configured: the caller then measures against the full window.
-// With no window configured Claude Code picks one itself, which this file does
-// not know. Claude Code caps a configured window at the model's context window
+// or no window size applies (none configured, a per-model "auto", or a value
+// that is not a usable size): the caller then measures against the full
+// window. Claude Code then picks a window itself, which this file does not
+// know. Claude Code caps a configured window at the model's context window
 // (model-config), and so does this.
 function compactPoint({ settings = readUserSettings(), env = process.env, modelId, contextWindow } = {}) {
   const enabled = autoCompactOn(settings, env);
@@ -182,10 +174,11 @@ if (require.main === module && process.argv[2] === '--doctor') {
   const envRaw = envVar('CLAUDE_CODE_AUTO_COMPACT_WINDOW', settings, env);
   const envWindow = envWindowTokens(settings, env);
   if (envRaw != null) named.push({ source: 'CLAUDE_CODE_AUTO_COMPACT_WINDOW', raw: envRaw, window: envWindow });
+  const autoModels = [];
   for (const [id, m] of Object.entries(settings.modelSettings || {})) {
-    if (m && m.autoCompactWindow != null && m.autoCompactWindow !== 'auto') {
-      named.push({ source: `modelSettings.${id}`, raw: m.autoCompactWindow });
-    }
+    if (!m || m.autoCompactWindow == null) continue;
+    if (m.autoCompactWindow === 'auto') autoModels.push(id);
+    else named.push({ source: `modelSettings.${id}`, raw: m.autoCompactWindow });
   }
   if (settings.autoCompactWindow != null) named.push({ source: 'autoCompactWindow', raw: settings.autoCompactWindow });
   const sized = named.map((w) => ('window' in w ? w : { ...w, window: windowTokens(w.raw) }));
@@ -212,6 +205,7 @@ if (require.main === module && process.argv[2] === '--doctor') {
     source: lowest ? lowest.source : '',
     point: lowest ? lowest.point : '',
     window_bad: bad.length ? `${bad[0].source} = ${JSON.stringify(bad[0].raw)}` : '',
+    auto_models: envWindow ? '' : autoModels.join(', '),
     nudge: nudge == null ? '' : nudge,
     nudge_raw: envVar('DIRECTOR_HANDOFF_NUDGE_TOKENS', settings, env) || '',
   };

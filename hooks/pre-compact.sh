@@ -30,10 +30,11 @@ trigger=${trigger//[$ctl]/ }; session=${session//[$ctl]/ }; cwd=${cwd//[$ctl]/ }
 
 # The Director lines go out only where Director is installed and not switched
 # off: a session without it has no handoff id to keep. DIRECTOR_DISABLE is
-# read by Director's own rule: only 1 and true, in any case, switch it off.
+# read by Director's own rule: only 1 and true, in any case and with space
+# around them ignored, switch it off.
 director_keep=""
 director_drop=""
-director_off=$(printf '%s' "${DIRECTOR_DISABLE:-}" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')
+director_off=$(printf '%s' "${DIRECTOR_DISABLE:-}" | tr '[:upper:]' '[:lower:]' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
 if command -v director >/dev/null 2>&1 && [ "$director_off" != 1 ] && [ "$director_off" != true ]; then
   director_keep="- the id of your own last Director handoff, and the id and time of the last log entry you read;
 "

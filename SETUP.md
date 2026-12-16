@@ -223,7 +223,7 @@ model's full window otherwise. The colours at 100K, 200K and 300K mark cost.
 The last band, a blinking skull, means a handoff is due and compaction is
 next: it starts at the handoff nudge when one is set, and at 80% of the
 compaction point when none is. With auto-compaction off it starts at 500K and
-marks a hard wall. With auto-compaction on and no window configured the
+marks a hard wall. With auto-compaction on and no window size configured the
 script has no point to measure against: it shows the same display, although
 Claude Code will compact somewhere under that wall. In every case the skull
 starts no earlier than the last colour and no later than 95% of what the bar
@@ -305,8 +305,9 @@ These settings in `~/.claude/settings.json` carry it:
 - `autoCompactWindow` sets where the net sits, in tokens, 100000 at least. A
   `modelSettings.<model id>` line with its own `autoCompactWindow` takes
   precedence over the top-level key in the same file, and the
-  `CLAUDE_CODE_AUTO_COMPACT_WINDOW` variable over both. With none of them
-  Claude Code picks the window itself.
+  `CLAUDE_CODE_AUTO_COMPACT_WINDOW` variable over both. With none of them,
+  or with `"auto"` on the per-model line, Claude Code picks the window
+  itself, and the status line and `bin/doctor` then do not know the point.
   Compaction fires a little under the window: the two examples in the Claude
   Code docs put it about 33K below.
 - `DIRECTOR_HANDOFF_NUDGE_TOKENS` is Director's opt-in reminder once a
