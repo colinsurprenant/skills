@@ -63,6 +63,11 @@ is audited against them (Copilot CLI's is not).
 - **[bin/fetch-harness-prompts](bin/fetch-harness-prompts)**: deterministic
   snapshot fetcher; a refetch with no upstream change leaves the tree
   byte-identical.
+- **[hooks/pre-compact.sh](hooks/pre-compact.sh)**: a Claude Code PreCompact
+  hook. It logs each compaction and tells the summary what to keep, so a
+  session that is compacted can carry on. The behavior file treats
+  compaction as the net under a handoff; see Context strategy in
+  [SETUP.md](SETUP.md).
 
 ### Build workflow: judgment and volume where they belong
 
@@ -128,9 +133,13 @@ wrap, runs under Claude Code's own permission checks instead.
 ### Trim
 
 - **[trim/statusline.js](trim/statusline.js)**: status line script.
+- **[trim/compact-point.js](trim/compact-point.js)**: works out where
+  auto-compaction fires from the environment and the user settings file. The
+  status line and `bin/doctor` both read it.
 - **[trim/statusline.test.sh](trim/statusline.test.sh)**: renders the status
-  line against crafted payloads and asserts the colour band. Run it directly;
-  `STATUSLINE=/path/to/other.js` points it at another build for comparison.
+  line against crafted payloads and asserts the colour band and what the bar
+  is measured against. Run it directly; `STATUSLINE=/path/to/other.js` points
+  it at another build for comparison.
 
 ## Sandboxing
 

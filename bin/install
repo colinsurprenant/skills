@@ -166,6 +166,9 @@ link agents/claude-reviewer.md   "$HOME/.claude/agents/claude-reviewer.md"
 link agents/researcher.md        "$HOME/.claude/agents/researcher.md"
 link agents/scout.md             "$HOME/.claude/agents/scout.md"
 link commands/iterate.md         "$HOME/.claude/commands/iterate.md"
+# Inert until a PreCompact entry in ~/.claude/settings.json names it: this
+# script makes links and never edits that file (SETUP.md, Context strategy).
+link hooks/pre-compact.sh        "$HOME/.claude/hooks/pre-compact.sh"
 
 codex_dir="$HOME/.codex/agents"
 codex_skill="$HOME/.agents/skills/delegate-build"

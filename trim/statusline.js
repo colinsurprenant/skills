@@ -6,6 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const { readUserSettings, compactPoint, nudgeTokens } = require('./compact-point.js');
 
 // Read JSON from stdin
 let input = '';
@@ -22,15 +23,6 @@ process.stdin.on('end', () => {
     const session = data.session_id || '';
     const remaining = data.context_window?.remaining_percentage;
 
-    // Diagnostic only since the display moved to raw tokens: emitted as
-    // buffer_pct in the bridge file and the debug log, it no longer normalizes
-    // anything shown. Buffer = bottom slice reclaimed by autocompact; honors
-    // CLAUDE_AUTOCOMPACT_PCT_OVERRIDE (env or settings.json env block);
-    // defaults to ~16.5% when unset/invalid.
-    const ovr = Number(process.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE);
-    const AUTO_COMPACT_BUFFER_PCT =
-      Number.isFinite(ovr) && ovr >= 0 && ovr < 100 ? ovr : 16.5;
-
     const fmtK = (n) => {
       if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
       if (n >= 1_000) return `${Math.round(n / 1_000)}k`;
@@ -41,9 +33,17 @@ process.stdin.on('end', () => {
       ? (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0)
       : 0;
     const windowSize = data.context_window?.context_window_size;
+    // What the display measures against. With auto-compaction on and a window
+    // configured, that is the point where compaction fires; otherwise the
+    // model's full window. The input carries no such point, so compact-point.js
+    // works it out from this process's environment, which is the session's,
+    // and the user settings file.
+    const settings = readUserSettings();
+    const cp = compactPoint({ settings, modelId: data.model?.id, contextWindow: windowSize });
+    const limit = cp.point || windowSize;
     let model = data.model?.display_name || 'Claude';
-    if (usedTokens > 0 && windowSize) {
-      const ctxStr = `(${fmtK(usedTokens)} / ${fmtK(windowSize)} context)`;
+    if (usedTokens > 0 && limit) {
+      const ctxStr = `(${fmtK(usedTokens)} / ${fmtK(limit)} context)`;
       model = /\([^)]*context\)/.test(model)
         ? model.replace(/\([^)]*context\)/, ctxStr)
         : `${model} ${ctxStr}`;
@@ -51,10 +51,22 @@ process.stdin.on('end', () => {
     if (data.effort?.level) model += ` ${data.effort.level}`;
     let ctx = '';
     if (remaining != null) {
-      // Faithful percentage: raw tokens over the model's full context window
-      const used = windowSize && usedTokens > 0
-        ? Math.max(0, Math.min(100, Math.round((100 * usedTokens) / windowSize)))
-        : Math.max(0, Math.min(100, Math.round(100 - remaining)));
+      const win = limit || 200_000;
+      // The bar and its colour are both worked out from one token count, so
+      // they always describe the same quantity. When token counts are absent
+      // all there is to go on is the harness percentage, and keying the colour
+      // on usedTokens alone would render a nearly full bar green. That
+      // percentage is measured against the auto-compact window when
+      // auto-compaction is on (Claude Code 2.1.336 and later) and against the
+      // full window otherwise, so it is turned back into tokens on that base.
+      // Two cases stay approximate: an older Claude Code, and auto-compaction
+      // on with no window configured, where the base is a window Claude Code
+      // picked and the full window stands in for it.
+      const pctBase = cp.point ? cp.window : win;
+      const effTokens = limit && usedTokens > 0
+        ? usedTokens
+        : Math.round((pctBase * Math.max(0, Math.min(100, 100 - remaining))) / 100);
+      const used = Math.max(0, Math.min(100, Math.round((100 * effTokens) / win)));
 
       // Write context metrics to a bridge file other hooks/tools can read.
       if (session) {
@@ -67,20 +79,23 @@ process.stdin.on('end', () => {
             used_tokens: usedTokens,
             window_size: windowSize,
             raw_used_pct: windowSize ? +(100 * usedTokens / windowSize).toFixed(2) : null,
-            buffer_pct: AUTO_COMPACT_BUFFER_PCT,
+            auto_compact: cp.enabled,
+            auto_compact_window: cp.window,
+            compact_point: cp.point,
+            pct_override: cp.pct,
             context_window_full: data.context_window,
             timestamp: Math.floor(Date.now() / 1000)
           });
           fs.writeFileSync(bridgePath, bridgeData);
 
           // Append-only debug log: one line per statusline tick when used_percentage changes.
-          // Used to diagnose actual autocompact trigger thresholds vs CLAUDE_AUTOCOMPACT_PCT_OVERRIDE.
+          // Used to compare where compaction actually fires with the point worked out above.
           const logPath = path.join(os.tmpdir(), `claude-ctx-${session}.log`);
           const usedPct = data.context_window?.used_percentage;
           const lastLine = fs.existsSync(logPath) ? (fs.readFileSync(logPath, 'utf8').trim().split('\n').pop() || '') : '';
           const lastUsedPct = lastLine ? Number((lastLine.match(/used_pct=(\d+)/) || [])[1]) : null;
           if (usedPct != null && usedPct !== lastUsedPct) {
-            const line = `${new Date().toISOString()} used_pct=${usedPct} remaining=${remaining} used_tokens=${usedTokens} window=${windowSize} override=${AUTO_COMPACT_BUFFER_PCT}\n`;
+            const line = `${new Date().toISOString()} used_pct=${usedPct} remaining=${remaining} used_tokens=${usedTokens} window=${windowSize} compact_point=${cp.point} override=${cp.pct}\n`;
             fs.appendFileSync(logPath, line);
           }
         } catch (e) {
@@ -92,23 +107,27 @@ process.stdin.on('end', () => {
       const filled = Math.floor(used / 10);
       const bar = '█'.repeat(filled) + '░'.repeat(10 - filled);
 
-      // Color on absolute tokens (100k/200k/300k on a 1M window), capped so no
-      // threshold sits past 70%/80%/90% of a smaller window — on a 200k window
-      // that lands at 100k/160k/180k. Autocompact is off, so the wall is
-      // terminal and a small window has to warn on proximity, not on load.
-      // The blinking skull is its own endgame band at 500k: put on the 300k red
-      // it would cover 70% of a 1M window and read as ambient, not as a signal.
-      const win = windowSize || 200_000;
-      // Band on the same quantity the bar shows. When token counts are absent
-      // `used` falls back to remaining_percentage, so keying the color on
-      // usedTokens alone renders a nearly full bar green.
-      const effTokens = windowSize && usedTokens > 0
-        ? usedTokens
-        : Math.round((win * used) / 100);
+      // Color on absolute tokens (100k/200k/300k): they express cost, which is
+      // the same wherever the limit sits. Each is capped so no threshold sits
+      // past 70%/80%/90% of a smaller limit — on a 200k limit that lands at
+      // 100k/160k/180k — because a small one has to warn on proximity, not on
+      // load. The blinking skull is its own last band, not put on the 300k red,
+      // where it would cover most of a large window and read as ambient.
+      // - Limit is a compaction point: the skull means "handoff due, compaction
+      //   is next". It sits at the handoff nudge (DIRECTOR_HANDOFF_NUDGE_TOKENS),
+      //   or at 80% of the point when no nudge is set, and in both cases never
+      //   below the red threshold and never above 95% of the point.
+      // - Limit is the full window: the skull sits at 500k, or at 95% of a
+      //   smaller window. With auto-compaction off that wall is terminal. With
+      //   it on and no window configured, Claude Code compacts at a point this
+      //   script does not know, somewhere under the wall.
       const warnAt = Math.min(100_000, 0.70 * win);
       const critAt = Math.min(200_000, 0.80 * win);
       const redAt = Math.min(300_000, 0.90 * win);
-      const skullAt = Math.min(500_000, 0.95 * win);
+      const nudge = nudgeTokens(process.env);
+      const skullAt = cp.point
+        ? Math.max(redAt, Math.min(nudge || 0.80 * win, 0.95 * win))
+        : Math.min(500_000, 0.95 * win);
       if (effTokens < warnAt) {
         ctx = ` \x1b[32m${bar} ${used}%\x1b[0m`;
       } else if (effTokens < critAt) {
