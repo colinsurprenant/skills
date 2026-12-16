@@ -322,7 +322,8 @@ A settings scope that outranks the user file can change any of these, so
 look there if a session compacts somewhere else. So can a
 `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` variable left in a shell: for every session
 started from that shell, a value from 1 to 100 moves the cut to that
-percentage of the window, when that is under the default point. `bin/doctor`
+percentage of the window, when that is under the default point. A settings
+`env` block that sets the same variable wins over the shell. `bin/doctor`
 reports the variable, and reports a nudge that does not come before the
 compaction. It works from the user settings file, so it cannot see a model
 with a context smaller than the window. Where `CLAUDE_CONFIG_DIR` is set,

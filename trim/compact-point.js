@@ -85,10 +85,16 @@ function nudgeTokens(settings, env) {
   return Number.isSafeInteger(n) && n > 0 ? n : null;
 }
 
+// A switch variable is on for 1, true, yes or on, in any casing (env-vars).
+function switchedOn(name, settings, env) {
+  return /^(1|true|yes|on)$/i.test((envVar(name, settings, env) || '').trim());
+}
+
+// DISABLE_AUTO_COMPACT turns auto-compaction off, DISABLE_COMPACT all
+// compaction, and neither setting can turn back on what the other turned off.
 function autoCompactOn(settings, env) {
   if (settings.autoCompactEnabled === false) return false;
-  const off = envVar('DISABLE_AUTO_COMPACT', settings, env);
-  return !(off && off !== '0' && off.toLowerCase() !== 'false');
+  return !switchedOn('DISABLE_AUTO_COMPACT', settings, env) && !switchedOn('DISABLE_COMPACT', settings, env);
 }
 
 // CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: the percentage (1-100) of the auto-compact
@@ -120,6 +126,22 @@ function preCompactHookConfigured(settings) {
     && /(^|[/\s])pre-compact\.sh$/.test(h.command.replace(/["']/g, '').trim())));
 }
 
+// The modelSettings keys a session's model id can match, the exact id first.
+// Claude Code keys each entry by the model's canonical name and matches its
+// date-suffixed, "[1m]" and recognized provider-specific ids to it
+// (settings-reference). This strips the forms the docs show: a "[1m]"
+// suffix, a provider prefix such as "anthropic/" or "us.anthropic.", a
+// "-v1:0" version and a "-20250929" or "@20250929" date. An alias, or a
+// provider form unlike those, is not resolved.
+function modelKeys(id) {
+  const bare = id.replace(/\[[^\]]*\]$/, '');
+  const canonical = bare
+    .replace(/^.*[/.](?=claude-)/, '')
+    .replace(/-v\d+(:\d+)?$/, '')
+    .replace(/[-@]\d{8}$/, '');
+  return [...new Set([id, bare, canonical])].filter(Boolean);
+}
+
 // The configured window for one model: the env variable beats a per-model
 // modelSettings line, which beats the top-level key in the same file. A
 // per-model "auto" also beats the top-level key: it hands the choice back to
@@ -131,9 +153,8 @@ function windowFor(modelId, settings, env) {
   if (fromEnv) return { window: fromEnv, source: 'CLAUDE_CODE_AUTO_COMPACT_WINDOW' };
   const ms = settings.modelSettings || {};
   const id = modelId || '';
-  // The status line can name a model with a suffix such as "[1m]".
-  for (const key of [id, id.replace(/\[[^\]]*\]$/, '')]) {
-    const raw = key && ms[key] ? ms[key].autoCompactWindow : null;
+  for (const key of modelKeys(id)) {
+    const raw = ms[key] ? ms[key].autoCompactWindow : null;
     if (raw != null) return { window: windowTokens(raw), source: `modelSettings.${key}` };
   }
   const top = windowTokens(settings.autoCompactWindow);
@@ -164,7 +185,13 @@ module.exports = { HEADROOM_TOKENS, MIN_WINDOW_TOKENS, settingsPath, readUserSet
 // earlier than this says.
 if (require.main === module && process.argv[2] === '--doctor') {
   const { settings, state } = loadUserSettings();
-  const env = process.env;
+  // Doctor runs in a shell, not in a session. A session started from that
+  // shell gets each settings env entry written over the shell's value
+  // (env-vars, Precedence), so the same order applies here. The status line
+  // needs none of this: its environment is the session's, already resolved.
+  const fromSettings = {};
+  for (const [k, v] of Object.entries(settings.env || {})) if (v != null) fromSettings[k] = String(v);
+  const env = { ...process.env, ...fromSettings };
   const pct = pctOverride(settings, env);
 
   // Every window the configuration names, with the value as written. A usable
@@ -191,7 +218,7 @@ if (require.main === module && process.argv[2] === '--doctor') {
     .sort((a, b) => a.point - b.point)[0];
 
   const pctRaw = envVar('CLAUDE_AUTOCOMPACT_PCT_OVERRIDE', settings, env);
-  const pctInEnv = env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE != null && env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE !== '';
+  const pctInSettings = fromSettings.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE != null && fromSettings.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE !== '';
   const nudge = nudgeTokens(settings, env);
   const out = {
     settings: settingsPath(),
@@ -200,7 +227,7 @@ if (require.main === module && process.argv[2] === '--doctor') {
     precompact_hook: preCompactHookConfigured(settings) ? 1 : 0,
     pct_raw: pctRaw == null ? '' : pctRaw,
     pct: pct == null ? '' : pct,
-    pct_where: pctRaw == null ? '' : pctInEnv ? 'env' : 'settings',
+    pct_where: pctRaw == null ? '' : pctInSettings ? 'settings' : 'env',
     window: lowest ? lowest.window : '',
     source: lowest ? lowest.source : '',
     point: lowest ? lowest.point : '',

@@ -7,7 +7,7 @@
 # missing token counts, and when the colour did not, a 97% bar rendered green.
 # Every case below is a rendered payload, not a reading of the arithmetic.
 #
-# The script reads the user settings file and four environment variables, so
+# The script reads the user settings file and five environment variables, so
 # each case runs against a settings file written here, with those variables
 # cleared: the result does not depend on the machine it runs on.
 #
@@ -27,7 +27,7 @@ S=${STATUSLINE:-$dir/statusline.js}
 
 cfg="$(mktemp -d "${TMPDIR:-/tmp}/statusline-test-XXXXXX")" || exit 1
 trap 'rm -rf "$cfg"' EXIT
-unset CLAUDE_AUTOCOMPACT_PCT_OVERRIDE CLAUDE_CODE_AUTO_COMPACT_WINDOW DISABLE_AUTO_COMPACT DIRECTOR_HANDOFF_NUDGE_TOKENS
+unset CLAUDE_AUTOCOMPACT_PCT_OVERRIDE CLAUDE_CODE_AUTO_COMPACT_WINDOW DISABLE_AUTO_COMPACT DISABLE_COMPACT DIRECTOR_HANDOFF_NUDGE_TOKENS
 export CLAUDE_CONFIG_DIR="$cfg"
 
 render() { printf '%s' "$1" | node "$S" 2>/dev/null; }
@@ -166,7 +166,19 @@ t "PCT_OVERRIDE 99 stops at the default point" "$(p1m 250000)" ORANGE 717k
 unset CLAUDE_AUTOCOMPACT_PCT_OVERRIDE
 export DISABLE_AUTO_COMPACT=1
 t "DISABLE_AUTO_COMPACT: the full window" "$(p1m 250000)" ORANGE 1M
+export DISABLE_AUTO_COMPACT=0
+t "DISABLE_AUTO_COMPACT=0 disables nothing" "$(p1m 250000)" ORANGE 717k
 unset DISABLE_AUTO_COMPACT
+export DISABLE_COMPACT=true
+t "DISABLE_COMPACT: the full window" "$(p1m 250000)" ORANGE 1M
+unset DISABLE_COMPACT
+mid() { echo "{\"model\":{\"id\":\"$1\"},\"context_window\":{\"remaining_percentage\":50,$W1M,$(u 300000)}}"; }
+t "a dated id matches its canonical entry" "$(mid claude-test-1-20261101)" RED 717k
+t "so does a provider-specific id" "$(mid us.anthropic.claude-test-1-20261101-v1:0)" RED 717k
+t "and a prefixed, @-dated one" "$(mid anthropic/claude-test-1@20261101)" RED 717k
+settings '{"autoCompactWindow":500000,"modelSettings":{"claude-test-1":{"autoCompactWindow":750000},"claude-test-1-20261101":{"autoCompactWindow":300000}}}'
+t "an exact key wins over the canonical one" "$(mid claude-test-1-20261101)" SKULL 267k
+settings '{"autoCompactWindow":500000,"modelSettings":{"claude-test-1":{"autoCompactWindow":750000}}}'
 
 # The ordering check restates the formula rather than importing it (statusline.js
 # is a stdin script, not a module), so it would keep passing against a source that
