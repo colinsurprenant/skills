@@ -453,7 +453,7 @@ else
   # Where compaction fires, as far as the user file says. A session on a
   # model whose context is smaller than the window can compact earlier.
   if [ -n "$cp_window_bad" ]; then
-    row "auto-compact window" "$NO" "$cp_window_bad is not a token count of 100000 or more, the documented minimum; it is left out below"
+    row "auto-compact window" "$NO" "$cp_window_bad is not a usable window size (a settings key takes a token count of 100000 or more); it is left out below"
   fi
   if [ "$cp_enabled" != 1 ]; then
     row "compaction point" " n/a  " "auto-compaction is disabled"

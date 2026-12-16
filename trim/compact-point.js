@@ -61,11 +61,20 @@ function tokens(v) {
   return Number.isSafeInteger(n) && n > 0 ? n : null;
 }
 
-// An auto-compact window: a token count at or above the documented minimum.
-// Anything else is treated as not configured.
+// An auto-compact window from a settings key: a token count at or above the
+// documented minimum. The docs do not say what Claude Code does with a
+// smaller one, so it is treated as not configured, and doctor flags it.
 function windowTokens(v) {
   const n = tokens(v);
   return n != null && n >= MIN_WINDOW_TOKENS ? n : null;
+}
+
+// The window from CLAUDE_CODE_AUTO_COMPACT_WINDOW. Claude Code reads a count
+// under the minimum as the minimum, and ignores a value that is not a usable
+// size (model-config, "Values and warnings"): null then, and the settings apply.
+function envWindowTokens(settings, env) {
+  const n = tokens(envVar('CLAUDE_CODE_AUTO_COMPACT_WINDOW', settings, env));
+  return n == null ? null : Math.max(n, MIN_WINDOW_TOKENS);
 }
 
 // A variable from the process environment, else from the settings env block.
@@ -121,15 +130,19 @@ function preCompactHookConfigured(settings) {
 }
 
 // The configured window for one model: the env variable beats a per-model
-// modelSettings line, which beats the top-level key in the same file.
+// modelSettings line, which beats the top-level key in the same file. A
+// per-model "auto" also beats the top-level key: it hands the choice back to
+// Claude Code, so the window is then not known here.
 function windowFor(modelId, settings, env) {
-  const fromEnv = windowTokens(envVar('CLAUDE_CODE_AUTO_COMPACT_WINDOW', settings, env));
+  const fromEnv = envWindowTokens(settings, env);
   if (fromEnv) return { window: fromEnv, source: 'CLAUDE_CODE_AUTO_COMPACT_WINDOW' };
   const ms = settings.modelSettings || {};
   const id = modelId || '';
   // The status line can name a model with a suffix such as "[1m]".
   for (const key of [id, id.replace(/\[[^\]]*\]$/, '')]) {
-    const w = key && ms[key] ? windowTokens(ms[key].autoCompactWindow) : null;
+    const raw = key && ms[key] ? ms[key].autoCompactWindow : null;
+    if (raw === 'auto') return { window: null, source: `modelSettings.${key}` };
+    const w = windowTokens(raw);
     if (w) return { window: w, source: `modelSettings.${key}` };
   }
   const top = windowTokens(settings.autoCompactWindow);
@@ -139,8 +152,8 @@ function windowFor(modelId, settings, env) {
 // The point for one session. `point` is null when auto-compaction is disabled
 // or no window is configured: the caller then measures against the full window.
 // With no window configured Claude Code picks one itself, which this file does
-// not know. A configured window larger than the model's context is taken to
-// be bounded by it.
+// not know. Claude Code caps a configured window at the model's context window
+// (model-config), and so does this.
 function compactPoint({ settings = readUserSettings(), env = process.env, modelId, contextWindow } = {}) {
   const enabled = autoCompactOn(settings, env);
   const pct = pctOverride(settings, env);
@@ -162,21 +175,23 @@ if (require.main === module && process.argv[2] === '--doctor') {
   const env = process.env;
   const pct = pctOverride(settings, env);
 
-  // Every window the configuration names, with the value as written. A valid
+  // Every window the configuration names, with the value as written. A usable
   // env variable beats the rest, so it then stands alone. "auto" on a
   // per-model line is a documented value that leaves the choice to Claude Code.
   const named = [];
   const envRaw = envVar('CLAUDE_CODE_AUTO_COMPACT_WINDOW', settings, env);
-  if (envRaw != null) named.push({ source: 'CLAUDE_CODE_AUTO_COMPACT_WINDOW', raw: envRaw });
+  const envWindow = envWindowTokens(settings, env);
+  if (envRaw != null) named.push({ source: 'CLAUDE_CODE_AUTO_COMPACT_WINDOW', raw: envRaw, window: envWindow });
   for (const [id, m] of Object.entries(settings.modelSettings || {})) {
     if (m && m.autoCompactWindow != null && m.autoCompactWindow !== 'auto') {
       named.push({ source: `modelSettings.${id}`, raw: m.autoCompactWindow });
     }
   }
   if (settings.autoCompactWindow != null) named.push({ source: 'autoCompactWindow', raw: settings.autoCompactWindow });
-  let valid = named.map((w) => ({ ...w, window: windowTokens(w.raw) })).filter((w) => w.window);
-  const bad = named.filter((w) => !windowTokens(w.raw));
-  if (valid.length && valid[0].source === 'CLAUDE_CODE_AUTO_COMPACT_WINDOW') valid = [valid[0]];
+  const sized = named.map((w) => ('window' in w ? w : { ...w, window: windowTokens(w.raw) }));
+  let valid = sized.filter((w) => w.window);
+  const bad = sized.filter((w) => !w.window);
+  if (envWindow) valid = [valid[0]];
   const lowest = valid
     .map((w) => ({ ...w, point: pointFor(w.window, pct) }))
     .filter((w) => w.point != null)

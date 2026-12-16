@@ -142,7 +142,15 @@ t "another model gets the top-level key" "{\"model\":{\"id\":\"claude-other\"},\
 t "a model id suffix is ignored" "{\"model\":{\"id\":\"claude-test-1[1m]\"},\"context_window\":{\"remaining_percentage\":50,$W1M,$(u 300000)}}" RED 717k
 export CLAUDE_CODE_AUTO_COMPACT_WINDOW=400000
 t "the env variable beats both" "$(p1m 250000)" ORANGE 367k
+export CLAUDE_CODE_AUTO_COMPACT_WINDOW=50000
+t "an env count under 100k reads as 100k" "$(p1m 50000)" YELLOW 67k 75%
+export CLAUDE_CODE_AUTO_COMPACT_WINDOW=lots
+t "an unusable env value is ignored" "$(p1m 300000)" RED 717k
 unset CLAUDE_CODE_AUTO_COMPACT_WINDOW
+settings '{"autoCompactWindow":750000,"modelSettings":{"claude-test-1":{"autoCompactWindow":"auto"}}}'
+t "per-model auto beats the top-level key: unknown" "$(p1m 300000)" RED 1M 30%
+t "another model still gets the top-level key" "{\"model\":{\"id\":\"claude-other\"},\"context_window\":{\"remaining_percentage\":50,$W1M,$(u 300000)}}" RED 717k
+settings '{"autoCompactWindow":500000,"modelSettings":{"claude-test-1":{"autoCompactWindow":750000}}}'
 export CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=50
 t "PCT_OVERRIDE 50: half the window" "$(p1m 250000)" ORANGE 375k
 export CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=99
