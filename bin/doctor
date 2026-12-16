@@ -384,56 +384,85 @@ echo "Context strategy"
 # Optional: the link does nothing until a PreCompact entry in settings.json
 # names it, and bin/install never edits that file.
 check_link "$HOME/.claude/hooks/pre-compact.sh" hooks/pre-compact.sh "optional: steers the compaction summary (bin/install)"
-if grep -q "pre-compact.sh" "$HOME/.claude/settings.json" 2>/dev/null; then
-  row "PreCompact hook configured" "$OK"
-else
-  row "PreCompact hook configured" "$NO" "add it to ~/.claude/settings.json (see SETUP.md)"
-fi
-# The rows below are advisory: they report a state and are not scored.
-if grep -q '"autoCompactEnabled": *false' "$HOME/.claude/settings.json" 2>/dev/null; then
-  row "auto-compaction" " off  " "the Session lifecycle bullet in AGENT_BEHAVIOR.md assumes it is on (see SETUP.md)"
-else
-  row "auto-compaction" " on   " "the safety net under the handoff"
-fi
-# This variable moves the point where compaction fires to a percentage of the
-# window. Left over in a shell, it is inherited by every session started there.
-pct_where=""
-if [ -n "${CLAUDE_AUTOCOMPACT_PCT_OVERRIDE:-}" ]; then
-  pct_where="set to $CLAUDE_AUTOCOMPACT_PCT_OVERRIDE in this shell's environment"
-elif grep -q '"CLAUDE_AUTOCOMPACT_PCT_OVERRIDE"' "$HOME/.claude/settings.json" 2>/dev/null; then
-  pct_where="set in ~/.claude/settings.json"
-fi
-if [ -n "$pct_where" ]; then
-  row "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE" "$NO" "$pct_where: compaction fires at that percentage of the window; unset it unless you mean it"
-else
-  row "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE" "$OK" "not set"
-fi
-# The handoff nudge has to come before the compaction, or the cut arrives with
-# no handoff written. trim/compact-point.js works the point out, the same way
-# the status line does.
-if ! have node; then
-  row "handoff nudge before compaction" " n/a  " "needs node to work out the compaction point"
-else
-  cp_enabled=""; cp_window=""; cp_source=""; cp_point=""; cp_nudge=""
+# The rows below are advisory: they report a state and are not scored. Their
+# facts come from trim/compact-point.js, which reads the user settings file
+# the way the status line does (CLAUDE_CONFIG_DIR included), so a row never
+# rests on how that JSON happens to be spelled.
+cp_settings=""; cp_enabled=""; cp_hook=""; cp_pct_raw=""; cp_pct=""; cp_pct_where=""
+cp_window=""; cp_source=""; cp_point=""; cp_nudge=""
+if have node; then
   while IFS=$'\t' read -r cp_key cp_val; do
     case "$cp_key" in
-      enabled) cp_enabled="$cp_val" ;;
-      window)  cp_window="$cp_val" ;;
-      source)  cp_source="$cp_val" ;;
-      point)   cp_point="$cp_val" ;;
-      nudge)   cp_nudge="$cp_val" ;;
+      settings)        cp_settings="$cp_val" ;;
+      enabled)         cp_enabled="$cp_val" ;;
+      precompact_hook) cp_hook="$cp_val" ;;
+      pct_raw)         cp_pct_raw="$cp_val" ;;
+      pct)             cp_pct="$cp_val" ;;
+      pct_where)       cp_pct_where="$cp_val" ;;
+      window)          cp_window="$cp_val" ;;
+      source)          cp_source="$cp_val" ;;
+      point)           cp_point="$cp_val" ;;
+      nudge)           cp_nudge="$cp_val" ;;
     esac
   done < <(node "$repo/trim/compact-point.js" --doctor 2>/dev/null)
-  if [ "$cp_enabled" != 1 ]; then
-    row "handoff nudge before compaction" " n/a  " "auto-compaction is disabled"
-  elif [ -z "$cp_nudge" ]; then
-    row "handoff nudge before compaction" " n/a  " "no DIRECTOR_HANDOFF_NUDGE_TOKENS set (Director only)"
-  elif [ -z "$cp_point" ]; then
-    row "handoff nudge before compaction" " n/a  " "nudge at $cp_nudge; no autoCompactWindow in ~/.claude/settings.json, so Claude Code picks the window and the point is not known here"
-  elif [ "$cp_nudge" -ge "$cp_point" ]; then
-    row "handoff nudge before compaction" "$NO" "nudge at $cp_nudge, compaction near $cp_point ($cp_source): the cut comes with no handoff before it"
+fi
+if [ -z "$cp_enabled" ]; then
+  # No node, or the helper did not run: say so, and never report a state that
+  # was not read. The one check that needs no JSON still runs, since a
+  # variable left in a shell is what this section most needs to catch.
+  if have node; then
+    row "compaction settings" " n/a  " "trim/compact-point.js did not run; nothing below was checked"
   else
-    row "handoff nudge before compaction" "$OK" "nudge at $cp_nudge, compaction near $cp_point ($cp_source)"
+    row "compaction settings" " n/a  " "needs node to read settings.json"
+  fi
+  if [ -n "${CLAUDE_AUTOCOMPACT_PCT_OVERRIDE:-}" ]; then
+    row "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE" "$NO" "set to $CLAUDE_AUTOCOMPACT_PCT_OVERRIDE in this shell's environment; unset it unless you mean it"
+  fi
+else
+  cp_file="${cp_settings/#$HOME/$tilde}"
+  if [ "$cp_hook" = 1 ]; then
+    row "PreCompact hook configured" "$OK"
+  else
+    row "PreCompact hook configured" "$NO" "no hooks.PreCompact entry in $cp_file names pre-compact.sh (see SETUP.md)"
+  fi
+  if [ "$cp_enabled" = 1 ]; then
+    row "auto-compaction" " on   " "the safety net under the handoff"
+  else
+    row "auto-compaction" " off  " "the Session lifecycle bullet in AGENT_BEHAVIOR.md assumes it is on (see SETUP.md)"
+  fi
+  # This variable moves the point where compaction fires. Left over in a
+  # shell, it is inherited by every session started there.
+  case "$cp_pct_where" in
+    env)      cp_where="this shell's environment" ;;
+    settings) cp_where="$cp_file" ;;
+    *)        cp_where="" ;;
+  esac
+  if [ -z "$cp_where" ]; then
+    row "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE" "$OK" "not set"
+  elif [ -n "$cp_pct" ]; then
+    row "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE" "$NO" "set to $cp_pct in $cp_where: the cut moves to that percentage of the window when that is under the default point; unset it unless you mean it"
+  else
+    row "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE" "$NO" "set to '$cp_pct_raw' in $cp_where, not a percentage from 1 to 100; unset it"
+  fi
+  # Where compaction fires, as far as the user file says. A session on a
+  # model whose context is smaller than the window compacts earlier.
+  if [ "$cp_enabled" != 1 ]; then
+    row "compaction point" " n/a  " "auto-compaction is disabled"
+  elif [ -z "$cp_point" ]; then
+    row "compaction point" " n/a  " "not known: no autoCompactWindow in $cp_file, so Claude Code picks the window"
+  else
+    row "compaction point" "$OK" "near $cp_point ($cp_source, window $cp_window); earlier on a model with a smaller context"
+  fi
+  # The handoff nudge has to come before the compaction, or the cut arrives
+  # with no handoff written.
+  if [ -z "$cp_nudge" ]; then
+    row "handoff nudge before compaction" " n/a  " "no DIRECTOR_HANDOFF_NUDGE_TOKENS set (Director only)"
+  elif [ "$cp_enabled" != 1 ] || [ -z "$cp_point" ]; then
+    row "handoff nudge before compaction" " n/a  " "nudge at $cp_nudge; no compaction point to compare it with"
+  elif [ "$cp_nudge" -ge "$cp_point" ]; then
+    row "handoff nudge before compaction" "$NO" "nudge at $cp_nudge, compaction near $cp_point: the cut comes with no handoff before it"
+  else
+    row "handoff nudge before compaction" "$OK" "nudge at $cp_nudge, compaction near $cp_point"
   fi
 fi
 

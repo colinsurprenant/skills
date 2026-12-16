@@ -122,13 +122,14 @@ same way in the other direction. The prompt cannot settle that sentence: its
 context-management paragraph (a long conversation is summarized, no need to
 hand off mid-task) was there with auto-compaction off (observed 2026-11-29,
 Claude Code 2.1.332), so it does not follow the setting. Check whether
-auto-compaction is on in the session's effective configuration:
-`autoCompactEnabled` in the user settings file (on when absent), any settings
-scope that outranks it, and `DISABLE_AUTO_COMPACT` in the environment. On:
-the sentence stands. Off: the sentence is stale, since a full context then
-stops the session, and the bullet's last sentence, about what follows a
-compaction, goes with it. The rest of the bullet is an ordinary directive,
-judged in Step 4 like any other.
+auto-compaction is on in the session's effective configuration. What decides
+it includes `autoCompactEnabled` in the user settings file (on when absent),
+any settings scope that outranks it, and `DISABLE_AUTO_COMPACT` in the
+environment. The sentence stands when it says what the configuration is, and
+is stale when it says the opposite. Stale in this repository's wording means
+auto-compaction is off: a full context then stops the session, and the whole
+bullet needs rewriting for that case, not only its first sentence. The rest
+of the bullet is an ordinary directive, judged in Step 4 like any other.
 
 ## Step 4 — Classify
 

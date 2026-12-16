@@ -50,10 +50,19 @@ process.stdin.on('end', () => {
     if (data.effort?.level) model += ` ${data.effort.level}`;
     let ctx = '';
     if (remaining != null) {
-      // Raw tokens over the limit above
-      const used = limit && usedTokens > 0
-        ? Math.max(0, Math.min(100, Math.round((100 * usedTokens) / limit)))
-        : Math.max(0, Math.min(100, Math.round(100 - remaining)));
+      const win = limit || 200_000;
+      // The bar and its colour are both worked out from one token count, so
+      // they always describe the same quantity. When token counts are absent
+      // all there is to go on is the harness percentage, and keying the colour
+      // on usedTokens alone would render a nearly full bar green. That
+      // percentage is measured against the auto-compact window when
+      // auto-compaction is on (Claude Code 2.1.336 and later) and against the
+      // full window otherwise, so it is turned back into tokens on that base.
+      const pctBase = cp.point ? cp.window : win;
+      const effTokens = limit && usedTokens > 0
+        ? usedTokens
+        : Math.round((pctBase * Math.max(0, Math.min(100, 100 - remaining))) / 100);
+      const used = Math.max(0, Math.min(100, Math.round((100 * effTokens) / win)));
 
       // Write context metrics to a bridge file other hooks/tools can read.
       if (session) {
@@ -102,17 +111,11 @@ process.stdin.on('end', () => {
       // where it would cover most of a large window and read as ambient.
       // - Limit is a compaction point: the skull means "handoff due, compaction
       //   is next". It sits at the handoff nudge (DIRECTOR_HANDOFF_NUDGE_TOKENS),
-      //   or at 80% of the point when no nudge is set, and never below the red
-      //   threshold.
+      //   or at 80% of the point when no nudge is set, and in both cases never
+      //   below the red threshold and never above 95% of the point.
       // - Limit is the full window (auto-compaction off, or no window
-      //   configured): the wall is terminal, and the skull sits at 500k.
-      const win = limit || 200_000;
-      // Band on the same quantity the bar shows. When token counts are absent
-      // `used` falls back to remaining_percentage, so keying the color on
-      // usedTokens alone renders a nearly full bar green.
-      const effTokens = limit && usedTokens > 0
-        ? usedTokens
-        : Math.round((win * used) / 100);
+      //   configured): the wall is terminal, and the skull sits at 500k, or at
+      //   95% of a smaller window.
       const warnAt = Math.min(100_000, 0.70 * win);
       const critAt = Math.min(200_000, 0.80 * win);
       const redAt = Math.min(300_000, 0.90 * win);

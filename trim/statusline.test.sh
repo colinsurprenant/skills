@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Render statusline.js against crafted payloads and assert the colour band and
-# what the bar is measured against.
+# Render statusline.js against crafted payloads and assert the colour band,
+# what the bar is measured against, and the percentage it shows.
 #
 # The bands exist to warn before a cut, so the failure that matters is a wrong
 # COLOUR on a right number: the percentage has always had a fallback for
@@ -52,11 +52,12 @@ against() { printf '%s' "$1" | grep -oE '/ [0-9.]+[kM]? context' | grep -oE '[0-
 
 fail=0
 settings() { printf '%s' "$1" > "$cfg/settings.json"; }
-t() { # label json expected-band [expected-size]
+t() { # label json expected-band [expected-size] [expected-percentage]
   out=$(render "$2"); g=$(band "$out"); p=$(pct "$out"); a=$(against "$out")
   st=OK
   [ "$g" = "$3" ] || st="**MISMATCH**"
   [ -z "${4:-}" ] || [ "$a" = "$4" ] || st="**MISMATCH** (against ${a:-none}, expect $4)"
+  [ -z "${5:-}" ] || [ "$p" = "$5" ] || st="**MISMATCH** (bar ${p:-none}, expect $5)"
   [ "$st" = OK ] || fail=$((fail+1))
   printf '%-46s bar=%-5s expect=%-7s got=%-7s %s\n' "$1" "${p:-none}" "$3" "$g" "$st"
 }
@@ -73,18 +74,18 @@ p200() { echo "{$M,\"context_window\":{\"remaining_percentage\":50,$W200,$(u "$1
 settings '{"autoCompactEnabled":false}'
 echo "=== auto-compaction off: measured against the full window ==="
 echo "--- token counts absent: colour must track the displayed percentage ---"
-t "200k win, remaining 3%, no usage" "{\"context_window\":{\"remaining_percentage\":3,$W200}}" SKULL
-t "200k win, remaining 8%, no usage" "{\"context_window\":{\"remaining_percentage\":8,$W200}}" RED
-t "200k win, remaining 60%, no usage" "{\"context_window\":{\"remaining_percentage\":60,$W200}}" GREEN
-t "no window at all, remaining 3%" '{"context_window":{"remaining_percentage":3}}' SKULL
+t "200k win, remaining 3%, no usage" "{\"context_window\":{\"remaining_percentage\":3,$W200}}" SKULL "" 97%
+t "200k win, remaining 8%, no usage" "{\"context_window\":{\"remaining_percentage\":8,$W200}}" RED "" 92%
+t "200k win, remaining 60%, no usage" "{\"context_window\":{\"remaining_percentage\":60,$W200}}" GREEN "" 40%
+t "no window at all, remaining 3%" '{"context_window":{"remaining_percentage":3}}' SKULL "" 97%
 
 echo "--- 1M window: 100k/200k/300k, skull at 500k ---"
 t "1M, 50k tokens" "$(p1m 50000)" GREEN 1M
 t "1M, 150k tokens" "$(p1m 150000)" YELLOW 1M
 t "1M, 250k tokens" "$(p1m 250000)" ORANGE 1M
-t "1M, 400k tokens" "$(p1m 400000)" RED 1M
-t "1M, 650k tokens" "$(p1m 650000)" SKULL 1M
-t "1M, 740k tokens" "$(p1m 740000)" SKULL 1M
+t "1M, 400k tokens" "$(p1m 400000)" RED 1M 40%
+t "1M, 650k tokens" "$(p1m 650000)" SKULL 1M 65%
+t "1M, 740k tokens" "$(p1m 740000)" SKULL 1M 74%
 
 echo "--- 200k window: 100k/160k/180k, skull at 190k ---"
 t "200k, 90k tokens" "$(p200 90000)" GREEN 200k
@@ -101,14 +102,20 @@ t "1M, exactly skullAt 500k" "$(p1m 500000)" SKULL
 
 settings '{"autoCompactEnabled":true,"autoCompactWindow":750000,"env":{"DIRECTOR_HANDOFF_NUDGE_TOKENS":"600000"}}'
 echo "=== auto-compaction on, 750k window, nudge at 600k: measured against 717k ==="
-t "100k tokens" "$(p1m 100000)" YELLOW 717k
-t "400k tokens" "$(p1m 400000)" RED 717k
-t "599999 tokens, just under the nudge" "$(p1m 599999)" RED 717k
-t "exactly the nudge, 600k" "$(p1m 600000)" SKULL 717k
-t "650k tokens" "$(p1m 650000)" SKULL 717k
-t "740k tokens, past the point" "$(p1m 740000)" SKULL 717k
-t "200k model: window clamps to it, 155k" "$(p200 155000)" RED 167k
-t "200k model, 160k: skull capped at 95%" "$(p200 160000)" SKULL 167k
+t "100k tokens" "$(p1m 100000)" YELLOW 717k 14%
+t "400k tokens" "$(p1m 400000)" RED 717k 56%
+t "599999 tokens, just under the nudge" "$(p1m 599999)" RED 717k 84%
+t "exactly the nudge, 600k" "$(p1m 600000)" SKULL 717k 84%
+t "650k tokens" "$(p1m 650000)" SKULL 717k 91%
+t "740k tokens, past the point" "$(p1m 740000)" SKULL 717k 100%
+t "200k model: window clamps to it, 155k" "$(p200 155000)" RED 167k 93%
+t "200k model, 160k: skull capped at 95%" "$(p200 160000)" SKULL 167k 96%
+# The harness percentage is measured against the 750k window, the bar against
+# the 717k point: 70% of the window is 525k, which is 73% of the point.
+echo "--- token counts absent: the harness percentage is of the window ---"
+t "remaining 30%, no usage: 525k" "{$M,\"context_window\":{\"remaining_percentage\":30,$W1M}}" RED "" 73%
+t "remaining 20%, no usage: 600k, the nudge" "{$M,\"context_window\":{\"remaining_percentage\":20,$W1M}}" SKULL "" 84%
+t "remaining 90%, no usage: 75k" "{$M,\"context_window\":{\"remaining_percentage\":90,$W1M}}" GREEN "" 10%
 
 settings '{"autoCompactWindow":750000}'
 echo "=== on by default, no nudge: skull at 80% of the point (573.6k) ==="

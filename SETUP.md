@@ -222,8 +222,11 @@ when auto-compaction is on and a window is configured, and against the
 model's full window otherwise. The colours at 100K, 200K and 300K mark cost.
 The last band, a blinking skull, means a handoff is due and compaction is
 next: it starts at the handoff nudge when one is set, and at 80% of the
-compaction point when none is. With auto-compaction off it starts at 500K and
-marks a hard wall.
+compaction point when none is. With auto-compaction off, or with no window
+configured, it starts at 500K and marks a hard wall. On a small window every
+threshold is capped at a share of what the bar measures against (70%, 80%
+and 90% for the colours, 95% for the skull), and the skull never starts
+before the last colour.
 
 The script works the compaction point out by itself, since the status line
 input does not carry it. It reads the environment and `~/.claude/settings.json`
@@ -239,9 +242,10 @@ and the script subtracts that.
 Code that the preferred cut is still a handoff to a fresh session, that a
 flagged context means writing a handoff at the next boundary, and what to do
 after a compaction. Sonnet and Haiku main loops do not load that section. If
-you run with auto-compaction off, a full context stops the session instead:
-in your fork, make the bullet's first sentence say so and drop its last
-sentence, the one about what follows a compaction.
+you run with auto-compaction off, a full context stops the session instead,
+and the bullet no longer fits: rewrite it in your fork so that a flagged
+context means handing off before the wall. Keep its last sentence, since a
+manual `/compact` is still a compaction.
 
 The reasoning: I end a long session with a handoff to a fresh one, and keep
 compaction under it for the times nobody is there to pick the moment. The
@@ -304,18 +308,22 @@ These settings in `~/.claude/settings.json` carry it:
 - `DIRECTOR_HANDOFF_NUDGE_TOKENS` is Director's opt-in reminder once a
   session passes that many tokens. Keep it under the point where compaction
   fires, so the handoff is written first, and leave it out if you don't run
-  Director.
+  Director. On a model whose context is smaller than the window, compaction
+  fires near the top of that context, before a nudge set for the window.
 
 A settings scope that outranks the user file can change any of these, so
 look there if a session compacts somewhere else. So can a
-`CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` variable left in a shell: it moves the cut
-to that percentage of the window for every session started from that shell.
-`bin/doctor` reports the variable, and reports a nudge that does not come
-before the compaction.
+`CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` variable left in a shell: for every session
+started from that shell, a value from 1 to 100 moves the cut to that
+percentage of the window, when that is under the default point. `bin/doctor`
+reports the variable, and reports a nudge that does not come before the
+compaction. It works from the user settings file, so it cannot see a model
+with a context smaller than the window.
 
 The hook is the last piece. `bin/install` links it at
 `~/.claude/hooks/pre-compact.sh`, and this entry in `~/.claude/settings.json`
-turns it on, with your home directory spelled out:
+turns it on, with your home directory spelled out and the path in quotes of
+its own:
 
     "hooks": {
       "PreCompact": [
@@ -323,7 +331,7 @@ turns it on, with your home directory spelled out:
           "hooks": [
             {
               "type": "command",
-              "command": "/Users/you/.claude/hooks/pre-compact.sh"
+              "command": "\"/Users/you/.claude/hooks/pre-compact.sh\""
             }
           ]
         }
@@ -331,12 +339,14 @@ turns it on, with your home directory spelled out:
     }
 
 Before each compaction, manual or automatic, it appends a line to
-`~/.claude/compaction.log` (the trigger, the directory, the session) and
+`~/.claude/compaction.log` (the trigger, the directory, the session; the file
+sits under `CLAUDE_CONFIG_DIR` when that is set) and
 prints a short list of what the summary has to keep: who the session is,
 what it was doing and what comes next, what is in flight, what it waits on,
 and the instructions it was given that are recorded nowhere else. Claude Code
 uses that output as instructions for the summary. The two lines about
-Director are printed only where the `director` command is installed. The hook
+Director are printed only where the `director` command is installed and its
+hooks are not switched off. The hook
 never blocks a compaction. The docs do not say how its output combines with a
 "Compact Instructions" section in a project's own `CLAUDE.md`, so if you rely
 on both, run a manual `/compact` and read the summary.

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Where auto-compaction fires, worked out from the documented settings.
-// statusline.js and bin/doctor both go through this file, so the two cannot
-// disagree about the point.
+// statusline.js and bin/doctor both go through this file, so the two work the
+// point out the same way. They can still report different points: the status
+// line knows the session's model and its context size, and doctor does not.
 //
 // Only the user settings file is read (~/.claude/settings.json, or
 // CLAUDE_CONFIG_DIR). Project and managed scopes, the --autocompact flag and
@@ -18,10 +19,15 @@ const os = require('os');
 // about 33K under the window, so that is the estimate used here.
 const HEADROOM_TOKENS = 33_000;
 
-function readUserSettings() {
+function settingsPath() {
   const dir = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
+  return path.join(dir, 'settings.json');
+}
+
+function readUserSettings() {
   try {
-    return JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')) || {};
+    const s = JSON.parse(fs.readFileSync(settingsPath(), 'utf8'));
+    return s && typeof s === 'object' ? s : {};
   } catch (e) {
     return {};
   }
@@ -63,10 +69,19 @@ function pctOverride(settings, env) {
 
 // Tokens at which compaction fires for a window: the default threshold, or
 // the override's percentage of the window when that comes first. A higher
-// override stops at the default threshold.
+// override stops at the default threshold. Null for a window too small to
+// leave a point above zero; the documented minimum window is 100000.
 function pointFor(window, pct) {
-  const base = Math.max(0, window - HEADROOM_TOKENS);
-  return pct == null ? base : Math.min(base, Math.round((window * pct) / 100));
+  const base = window - HEADROOM_TOKENS;
+  const point = pct == null ? base : Math.min(base, Math.round((window * pct) / 100));
+  return point > 0 ? point : null;
+}
+
+// True when the user file registers pre-compact.sh under hooks.PreCompact.
+function preCompactHookConfigured(settings) {
+  const groups = settings.hooks && Array.isArray(settings.hooks.PreCompact) ? settings.hooks.PreCompact : [];
+  return groups.some((g) => g && Array.isArray(g.hooks)
+    && g.hooks.some((h) => h && typeof h.command === 'string' && h.command.includes('pre-compact.sh')));
 }
 
 // The configured window for one model: the env variable beats a per-model
@@ -99,11 +114,13 @@ function compactPoint({ settings = readUserSettings(), env = process.env, modelI
   return { enabled, window, source, pct, point };
 }
 
-module.exports = { HEADROOM_TOKENS, readUserSettings, tokens, envVar, pctOverride, pointFor, compactPoint };
+module.exports = { HEADROOM_TOKENS, settingsPath, readUserSettings, tokens, envVar, pctOverride, pointFor, compactPoint };
 
 // `node compact-point.js --doctor` prints the facts bin/doctor reports, one
 // `key<TAB>value` per line. With no session to ask, it reports the lowest
-// point among the windows the user file configures.
+// point among the windows the user file configures, not bounded by any
+// model's context: a session on a model smaller than its window compacts
+// earlier than this says.
 if (require.main === module && process.argv[2] === '--doctor') {
   const settings = readUserSettings();
   const env = process.env;
@@ -122,11 +139,17 @@ if (require.main === module && process.argv[2] === '--doctor') {
   }
   const lowest = windows
     .map((w) => ({ ...w, point: pointFor(w.window, pct) }))
+    .filter((w) => w.point != null)
     .sort((a, b) => a.point - b.point)[0];
+  const pctRaw = envVar('CLAUDE_AUTOCOMPACT_PCT_OVERRIDE', settings, env);
+  const pctInEnv = env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE != null && env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE !== '';
   const out = {
+    settings: settingsPath(),
     enabled: autoCompactOn(settings, env) ? 1 : 0,
-    pct_override: envVar('CLAUDE_AUTOCOMPACT_PCT_OVERRIDE', settings, env) || '',
-    pct_in_settings: settings.env && settings.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE != null ? 1 : 0,
+    precompact_hook: preCompactHookConfigured(settings) ? 1 : 0,
+    pct_raw: pctRaw == null ? '' : pctRaw.replace(/[\t\n\r]/g, ' '),
+    pct: pct == null ? '' : pct,
+    pct_where: pctRaw == null ? '' : pctInEnv ? 'env' : 'settings',
     window: lowest ? lowest.window : '',
     source: lowest ? lowest.source : '',
     point: lowest ? lowest.point : '',
