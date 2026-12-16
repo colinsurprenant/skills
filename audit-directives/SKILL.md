@@ -117,15 +117,18 @@ model? This run is the baseline — audit the full prompt.
 
 One sentence is checked on every run, whatever the diff shows: the sentence
 in MAIN LOOP: DELEGATION's Session lifecycle bullet that says auto-compaction
-is off. Where a fork has already deleted it, there is nothing to check. It is
-a deliberate conflict with the prompt's context-management paragraph (a long
-conversation is summarized, no need to hand off mid-task) for as long as the
-prompt carries that paragraph. The prompt did with auto-compaction off
-(observed 2026-11-29, Claude Code 2.1.332), so it cannot settle that
-sentence: check whether auto-compaction is off in the session's effective
-configuration. Off: the sentence stands, and Step 4 does not flag it for
-this conflict. On: the sentence is stale and goes. The rest of the bullet is
-an ordinary directive, judged in Step 4 like any other.
+is on as a safety net. Where a fork has rewritten it to say off, check it the
+same way in the other direction. The prompt cannot settle that sentence: its
+context-management paragraph (a long conversation is summarized, no need to
+hand off mid-task) was there with auto-compaction off (observed 2026-11-29,
+Claude Code 2.1.332), so it does not follow the setting. Check whether
+auto-compaction is on in the session's effective configuration:
+`autoCompactEnabled` in the user settings file (on when absent), any settings
+scope that outranks it, and `DISABLE_AUTO_COMPACT` in the environment. On:
+the sentence stands. Off: the sentence is stale, since a full context then
+stops the session, and the bullet's last sentence, about what follows a
+compaction, goes with it. The rest of the bullet is an ordinary directive,
+judged in Step 4 like any other.
 
 ## Step 4 — Classify
 
