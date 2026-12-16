@@ -359,8 +359,12 @@ uses that output as instructions for the summary. The two lines about
 Director are printed only where the `director` command is installed and
 `DIRECTOR_DISABLE` does not switch it off. The hook
 never blocks a compaction. The docs do not say how its output combines with a
-"Compact Instructions" section in a project's own `CLAUDE.md`, so if you rely
-on both, run a manual `/compact` and read the summary.
+"Compact Instructions" section in a project's own `CLAUDE.md`. In one manual
+`/compact` on Claude Code 2.1.350 the summary held both: the hook's list and
+the closing line the section asked for. The session had mentioned that line
+before compacting, so the run does not show the section acting on its own,
+and it is one run on one version. If you rely on both, run a manual
+`/compact` and read the summary.
 
 ## Optional: delegate-build review lanes
 
