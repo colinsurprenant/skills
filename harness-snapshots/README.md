@@ -23,7 +23,7 @@ licenses. Copyright remains with their authors.
 - `claude-code/` — intentionally absent. Anthropic does not publish the
   Claude Code system prompt, and a snapshot of it embeds machine-specific
   paths; the audit skill generates it locally from inside a live session,
-  and the directory is gitignored.
+  one folder per model, and the directory is gitignored.
 
 ## Related
 
