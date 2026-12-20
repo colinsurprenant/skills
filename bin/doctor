@@ -390,6 +390,7 @@ check_link "$HOME/.claude/hooks/pre-compact.sh" hooks/pre-compact.sh "optional: 
 # rests on how that JSON happens to be spelled.
 cp_settings=""; cp_state=""; cp_enabled=""; cp_hook=""; cp_pct_raw=""; cp_pct=""; cp_pct_where=""
 cp_window=""; cp_source=""; cp_point=""; cp_window_bad=""; cp_auto_models=""; cp_nudge=""; cp_nudge_raw=""; cp_director_off=""
+cp_away_hooks=""; cp_away_missing=""; cp_away_gaps=""; cp_deny_prompting=""
 if have node; then
   while IFS=$'\t' read -r cp_key cp_val; do
     case "$cp_key" in
@@ -408,6 +409,10 @@ if have node; then
       nudge)           cp_nudge="$cp_val" ;;
       nudge_raw)       cp_nudge_raw="$cp_val" ;;
       director_off)    cp_director_off="$cp_val" ;;
+      away_hooks)      cp_away_hooks="$cp_val" ;;
+      away_missing)    cp_away_missing="$cp_val" ;;
+      away_gaps)       cp_away_gaps="$cp_val" ;;
+      deny_prompting)  cp_deny_prompting="$cp_val" ;;
     esac
   done < <(node "$repo/trim/compact-point.js" --doctor 2>/dev/null)
 fi
@@ -483,6 +488,54 @@ else
     row "handoff nudge before compaction" "$OK" "nudge at $cp_nudge, compaction near $cp_point"
   fi
 fi
+
+echo
+echo "Away mode"
+# Optional, like the hook above: the links do nothing until four entries in
+# settings.json name the hook, and bin/install never edits that file.
+check_link "$HOME/.claude/skills/away-mode" away-mode "optional: the away-mode skill (bin/install)"
+check_link "$HOME/.claude/hooks/away-mode.sh" hooks/away-mode.sh "optional: delivers the away rules (bin/install)"
+check_cmd "jq (away-mode hook)" jq "without it the hook loads no rules and guards nothing"
+# Advisory from here on, and not scored. The settings facts come from the
+# same read of the user file as the section above.
+if [ -z "$cp_enabled" ] || [ "$cp_state" = unreadable ]; then
+  row "away-mode hook entries" " n/a  " "the user settings file was not read (see Context strategy above)"
+else
+  if [ -z "$cp_away_missing" ] && [ -z "$cp_away_gaps" ]; then
+    row "away-mode hook entries" "$OK" "$cp_away_hooks"
+  elif [ -z "$cp_away_hooks" ] && [ -z "$cp_away_gaps" ]; then
+    row "away-mode hook entries" " off  " "none in $cp_file, the only settings file read here (see SETUP.md)"
+  else
+    row "away-mode hook entries" "$NO" "in place: ${cp_away_hooks:-none}; missing: ${cp_away_missing:-none}${cp_away_gaps:+; $cp_away_gaps} (see SETUP.md)"
+  fi
+  if [ "$cp_deny_prompting" = 1 ]; then
+    row "permission prompts" " deny " "permissions.denyInsteadOfPrompting is on in $cp_file: a call that would prompt is refused"
+  else
+    row "permission prompts" " ask  " "permissions.denyInsteadOfPrompting is not on in $cp_file: an unattended session can wait on a prompt"
+  fi
+fi
+# Whether away mode is on for the project doctor is run from. The hook is the
+# one place that knows where a project's absence file lives.
+aw_state=""; aw_reason=""; aw_file=""; aw_ready=""; aw_ready_file=""
+while IFS=$'\t' read -r aw_key aw_val; do
+  case "$aw_key" in
+    state)      aw_state="$aw_val" ;;
+    reason)     aw_reason="$aw_val" ;;
+    file)       aw_file="$aw_val" ;;
+    ready)      aw_ready="$aw_val" ;;
+    ready_file) aw_ready_file="$aw_val" ;;
+  esac
+done < <("$repo/hooks/away-mode.sh" --where "$PWD" 2>/dev/null)
+case "$aw_state" in
+  on)      row "away mode here" " on   " "${aw_file/#$HOME/$tilde}" ;;
+  refused) row "away mode here" "$NO" "${aw_file/#$HOME/$tilde} does not count: $aw_reason" ;;
+  off)     if [ "$aw_ready" = 1 ]; then
+             row "away mode here" " off  " "an absence is being prepared: ${aw_ready_file/#$HOME/$tilde}"
+           else
+             row "away mode here" " off  " "no absence file for ${PWD/#$HOME/$tilde}"
+           fi ;;
+  *)       row "away mode here" " n/a  " "hooks/away-mode.sh --where did not answer" ;;
+esac
 
 echo
 echo "Sandboxing"

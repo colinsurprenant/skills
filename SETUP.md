@@ -123,6 +123,8 @@ install exits 0.
     ln -s "$REPO/commands/iterate.md"         ~/.claude/commands/iterate.md
     ln -s "$REPO/hooks/pre-compact.sh"        ~/.claude/hooks/pre-compact.sh
     ln -s "$REPO/copilot-loop"                ~/.claude/skills/copilot-loop
+    ln -s "$REPO/away-mode"                   ~/.claude/skills/away-mode
+    ln -s "$REPO/hooks/away-mode.sh"          ~/.claude/hooks/away-mode.sh
 
 copilot-loop runs its lanes through delegate-build's mechanics, so its link
 belongs only beside a `delegate-build` link into this same clone.
@@ -130,7 +132,8 @@ belongs only beside a `delegate-build` link into this same clone.
 make the last one only when the `delegate-build` link above points here.
 
 The `hooks/pre-compact.sh` link does nothing until a settings entry names it:
-see Context strategy below.
+see Context strategy below. The `hooks/away-mode.sh` link is the same: see
+Optional: away mode.
 
 If you already have a `~/.claude/CLAUDE.md`, the first link fails rather than
 clobbering it: fold your content into your fork of `CLAUDE.global.md`
@@ -365,6 +368,166 @@ the closing line the section asked for. The session had mentioned that line
 before compacting, so the run does not show the section acting on its own,
 and it is one run on one version. If you rely on both, run a manual
 `/compact` and read the summary.
+
+## Optional: away mode
+
+Away mode keeps a Claude Code session working while I am away for hours or
+days. The session works inside limits I set before leaving, parks what needs
+me instead of waiting for it, and gives me one list when I am back: every
+default it took, with how to undo it, and every item it parked, with its
+options and a recommendation. It loosens nothing. What needed my go still
+needs it.
+
+It is for Claude Code only. A session with nobody at the terminal needs a
+timed prompt to bring it back, and Codex and OpenCode do not document one.
+
+The parts:
+
+- **The absence file**, `.local/away-mode.md` at the root of a project's main
+  checkout, is the switch. Away mode is on for that project while the file
+  exists. It holds the risk line, the standing goes, the queue and the
+  cadence for one absence. A worktree of the project sees the same file.
+  Outside git the folder is the directory the session started in.
+- **The hook**, `hooks/away-mode.sh`, prints the rules into a session while
+  the file exists, and prints nothing otherwise, so the feature costs no
+  context while it is off.
+- **The skill**, `away-mode`, holds the procedures: prepare an absence, turn
+  it on, the heartbeat, the return, turn it off. Start with "prepare an
+  absence" in a session of the project.
+
+`bin/install` links the skill and the hook. The hook does nothing until
+`~/.claude/settings.json` names it under four events. Add these inside the
+`hooks` object, beside `PreCompact` if you have it, with your home directory
+spelled out and the path in quotes of its own:
+
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"/Users/you/.claude/hooks/away-mode.sh\""
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"/Users/you/.claude/hooks/away-mode.sh\""
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "AskUserQuestion|EnterPlanMode|ExitPlanMode",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"/Users/you/.claude/hooks/away-mode.sh\""
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"/Users/you/.claude/hooks/away-mode.sh\""
+          }
+        ]
+      }
+    ]
+
+Claude Code reads hooks when a session starts, so relaunch the sessions that
+should have them. What each entry does while an absence file is in force:
+
+- `SessionStart` prints the rules at a new session, after a resume, after
+  `/clear` and after a compaction. Leave its matcher out: a matcher that
+  names only some of those leaves a session without its rules after the
+  others.
+- `SubagentStart` gives a sub-agent the three rules that bind it.
+- `PreToolUse` refuses the question tool and plan mode, with a reason that
+  tells the session to take a recorded default or to park the choice.
+- `Stop` blocks a turn from ending, once, when the session has no scheduled
+  task and no background task to bring it back.
+
+The hook needs `jq`. Without it, it loads no rules and guards nothing, and
+says so in the session.
+
+Two side effects of the entries, both from the Claude Code docs. With
+`ExitPlanMode` in a hook matcher, `/plan` enters plan mode instead of opening
+its sidebar. And the four hooks run in every session on the machine: in a
+project with no absence file each one looks for the file and exits.
+
+### What counts as an absence file
+
+The absence file carries the standing goes, so the hook treats it as an
+authority document. It counts only when it is a regular file, in a `.local`
+folder that is a real folder, and git does not track it. A file that comes
+with a clone, a pull or a checkout switches nothing on: the session gets one
+line saying the file does not count, and why. The same happens when the
+project is a git project and git cannot be asked. Outside git nothing can
+tell where a file came from, so there a file counts as it is.
+
+The skill's prepare step adds `.local/` to the project's `.git/info/exclude`
+when git does not already ignore it.
+
+### Permission prompts
+
+The hook covers the question tool and plan mode. It does not cover a
+permission prompt, and nobody answers one during an absence. In the
+`default`, `acceptEdits` and `plan` modes a prompt waits. In `auto` mode,
+Claude Code goes back to prompting after three blocked actions in a row: the
+first of those prompts times out after two minutes and the session carries
+on, but the next one in the same run waits for an answer.
+
+`permissions.denyInsteadOfPrompting` is the setting for this. Set to `true`
+in the user settings file, or in a settings file passed with `--settings`
+when the session is launched, it makes Claude Code refuse a call that would
+prompt, and the session parks it under its rule 4. It needs Claude Code
+2.1.319 or later, and a project's own settings cannot set it. With it on,
+Claude Code also leaves the question tool and the plan tools out, so the
+`PreToolUse` entry has nothing left to refuse. I read this in the docs for
+Claude Code 2.1.353 (Permission modes, "When auto mode falls back", and the
+settings reference). The skill's prepare step reports the setting and
+recommends it for the absence.
+
+### Checking it
+
+`bin/doctor` has an "Away mode" section: the two links, `jq`, which of the
+four entries the user settings file holds, the permission setting above, and
+whether away mode is on for the project it is run from. An entry whose
+matcher leaves out part of what the hook is there for is reported as a gap.
+
+`hooks/away-mode.test.sh` runs the hook against crafted input for each event
+in throwaway projects: no file, a file in force, a tracked file, a linked
+one, a project where git cannot answer, missing task lists, and the size of
+the printed block against the 10,000 characters Claude Code allows a hook.
+
+Not documented by Claude Code, so the rules cover both outcomes: what a
+compaction and a `/clear` do to a session's scheduled tasks. The rules tell a
+session to list its timers after either one and to arm what is missing, and
+the `Stop` entry catches a session that did not. In one drill on Claude Code
+2.1.353 a task made with `CronCreate` was still listed after a manual
+`/compact` and after a `/clear`. In the same drill a sub-agent got its rules
+from `SubagentStart` and no `SessionStart` ran for it. The hook also prints
+the session's permission mode, with a warning for a mode that can wait on a
+prompt, when its input carries the mode: at `SessionStart` in that drill it
+did not, so the line did not print. Each of these is one run on one version.
+
+One rough edge: a headless `claude -p` run started inside a project that is
+away gets the rules too, and its turn end is blocked once like any other,
+which costs that run one extra turn.
+
+### Not in this version
+
+A stall check between sessions, an outage watcher, a digest, turning away
+mode on or off by remote message, and a usage budget. A project with its own
+procedure for one of these writes it into its absence file.
 
 ## Optional: delegate-build review lanes
 

@@ -8,6 +8,9 @@
 // CLAUDE_CONFIG_DIR). Project and managed scopes, the --autocompact flag and
 // a window saved by /autocompact elsewhere are not: a scope that outranks the
 // user file can move the real point without this file knowing.
+//
+// Being doctor's one reader of that file, --doctor also reports which hook
+// entries it holds for this repository's two hooks, and one permission key.
 
 const fs = require('fs');
 const path = require('path');
@@ -123,16 +126,67 @@ function pointFor(window, pct) {
   return point > 0 ? point : null;
 }
 
-// True when the user file has a hooks.PreCompact command with a word that
-// ends in the hook's file name. It reads the command as text, not as shell:
-// enough to tell a registered hook from none, from one under another event,
-// or from a file with a longer name.
-function preCompactHookConfigured(settings) {
-  const groups = settings.hooks && Array.isArray(settings.hooks.PreCompact) ? settings.hooks.PreCompact : [];
-  return groups.some((g) => g && Array.isArray(g.hooks) && g.hooks.some((h) => h
+// The groups under hooks.<event> in the user file that hold a command with a
+// word ending in the hook's file name. It reads the command as text, not as
+// shell: enough to tell a registered hook from none, from one under another
+// event, or from a file with a longer name.
+function hookGroups(settings, event, file) {
+  const groups = settings.hooks && Array.isArray(settings.hooks[event]) ? settings.hooks[event] : [];
+  const word = new RegExp(`(^|[/\\s])${file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s|$)`);
+  return groups.filter((g) => g && Array.isArray(g.hooks) && g.hooks.some((h) => h
     && (h.type == null || h.type === 'command')
     && typeof h.command === 'string'
-    && /(^|[/\s])pre-compact\.sh(\s|$)/.test(h.command.replace(/["']/g, ''))));
+    && word.test(h.command.replace(/["']/g, ''))));
+}
+
+function preCompactHookConfigured(settings) {
+  return hookGroups(settings, 'PreCompact', 'pre-compact.sh').length > 0;
+}
+
+// Whether a group's matcher lets a value through, by the documented rule
+// (hooks, Matcher patterns): none, "" or "*" matches everything; a string of
+// letters, digits, _, -, spaces, "," and "|" is a list of exact names; any
+// other string is a regular expression.
+function matcherCovers(matcher, value) {
+  if (matcher == null || matcher === '' || matcher === '*') return true;
+  if (typeof matcher !== 'string') return false;
+  if (/^[A-Za-z0-9_\- ,|]+$/.test(matcher)) return matcher.split(/[|,]/).map((s) => s.trim()).includes(value);
+  try {
+    return new RegExp(matcher).test(value);
+  } catch (e) {
+    return false;
+  }
+}
+
+// The away-mode hook serves four events, and each needs its own entry. An
+// entry counts when its matcher lets through everything the hook is there
+// for: every way a session starts, and the three tools it denies. Stop takes
+// no matcher. A matcher on SubagentStart limits which sub-agents get the
+// rules, so any matcher there is reported.
+const AWAY_NEEDS = {
+  SessionStart: ['startup', 'resume', 'clear', 'compact', 'fork'],
+  SubagentStart: null,
+  PreToolUse: ['AskUserQuestion', 'EnterPlanMode', 'ExitPlanMode'],
+  Stop: [],
+};
+function awayHooks(settings) {
+  const present = [];
+  const missing = [];
+  const gaps = [];
+  for (const [event, needs] of Object.entries(AWAY_NEEDS)) {
+    const groups = hookGroups(settings, event, 'away-mode.sh');
+    if (!groups.length) {
+      missing.push(event);
+    } else if (needs === null) {
+      if (groups.some((g) => g.matcher == null || g.matcher === '' || g.matcher === '*')) present.push(event);
+      else gaps.push(`the ${event} entry has a matcher, so only some sub-agents get the rules`);
+    } else {
+      const left = needs.filter((v) => !groups.some((g) => matcherCovers(g.matcher, v)));
+      if (left.length) gaps.push(`the ${event} matcher leaves out ${left.join(', ')}`);
+      else present.push(event);
+    }
+  }
+  return { present, missing, gaps };
 }
 
 // The modelSettings keys a session's model id can match: the exact id, then
@@ -230,6 +284,7 @@ if (require.main === module && process.argv[2] === '--doctor') {
   const pctRaw = envVar('CLAUDE_AUTOCOMPACT_PCT_OVERRIDE', env);
   const pctInSettings = fromSettings.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE != null && fromSettings.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE !== '';
   const nudge = nudgeTokens(env);
+  const away = awayHooks(settings);
   const out = {
     settings: settingsPath(),
     settings_state: state,
@@ -246,6 +301,10 @@ if (require.main === module && process.argv[2] === '--doctor') {
     nudge: nudge == null ? '' : nudge,
     nudge_raw: envVar('DIRECTOR_HANDOFF_NUDGE_TOKENS', env) || '',
     director_off: directorOff(env) ? 1 : 0,
+    away_hooks: away.present.join(', '),
+    away_missing: away.missing.join(', '),
+    away_gaps: away.gaps.join('; '),
+    deny_prompting: settings.permissions && settings.permissions.denyInsteadOfPrompting === true ? 1 : 0,
   };
   // One record per line: a value never carries a tab or a line break.
   for (const [k, v] of Object.entries(out)) process.stdout.write(`${k}\t${String(v).replace(/[\t\n\r]/g, ' ')}\n`);

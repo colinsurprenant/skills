@@ -1,0 +1,326 @@
+#!/usr/bin/env bash
+# Run away-mode.sh against crafted hook inputs in throwaway projects and
+# assert what it prints for each of its four events.
+#
+# The hook is a trust boundary: the absence file holds standing goes. So the
+# cases that matter most are the ones where it must stay silent or refuse: no
+# file, a file git tracks, a file reached through a link, a project where git
+# cannot answer. Every case below runs the script; none reads its code.
+#
+# Each case names its project through CLAUDE_PROJECT_DIR, as Claude Code does,
+# so the result does not depend on where this script is run from.
+#
+# Run against another build to compare behaviour. The build needs the rules
+# beside it, as in the clone (../away-mode/rules from the hook's folder):
+#
+#     HOOK=/path/to/other/hooks/away-mode.sh hooks/away-mode.test.sh
+set -u
+
+for need in jq git; do
+  command -v "$need" >/dev/null 2>&1 || { echo "away-mode.test: $need not found" >&2; exit 127; }
+done
+
+dir="$(CDPATH='' cd -P -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+H=${HOOK:-$dir/away-mode.sh}
+[ -x "$H" ] || { echo "away-mode.test: cannot run $H" >&2; exit 66; }
+
+tmp="$(mktemp -d "${TMPDIR:-/tmp}/away-mode-test-XXXXXX")" || exit 1
+tmp="$(CDPATH='' cd -P -- "$tmp" && pwd -P)"
+trap 'rm -rf "$tmp"' EXIT
+unset CLAUDE_PROJECT_DIR
+
+fail=0
+pass()  { printf '%-66s OK\n' "$1"; }
+flunk() { printf '%-66s **MISMATCH** %s\n' "$1" "${2:-}"; fail=$((fail+1)); }
+
+# run <project dir> <hook input>: sets out and rc; stderr goes to a file.
+run() {
+  out="$(printf '%s' "$2" | CLAUDE_PROJECT_DIR="$1" "$H" 2>"$tmp/stderr")"; rc=$?
+}
+silent() { # silent <label> <project dir> <hook input>
+  run "$2" "$3"
+  if [ -z "$out" ] && [ "$rc" = 0 ] && [ ! -s "$tmp/stderr" ]; then pass "$1"
+  else flunk "$1" "(rc=$rc, printed: ${out:0:70})"; fi
+}
+has()   { case "$out" in *"$2"*) pass "$1" ;; *) flunk "$1" "(missing: $2)" ;; esac; }
+lacks() { case "$out" in *"$2"*) flunk "$1" "(present: $2)" ;; *) pass "$1" ;; esac; }
+is()    { if [ "$2" = "$3" ]; then pass "$1"; else flunk "$1" "(got '$2', expect '$3')"; fi; }
+json()  { printf '%s' "$out" | jq -r "$1" 2>/dev/null; }
+
+ev()  { printf '{"session_id":"s","cwd":"/nowhere","hook_event_name":"%s"%s}' "$1" "${2:-}"; }
+START="$(ev SessionStart ',"source":"startup"')"
+SUB="$(ev SubagentStart ',"agent_id":"a1","agent_type":"Explore"')"
+ASK="$(ev PreToolUse ',"permission_mode":"auto","tool_name":"AskUserQuestion","tool_input":{}')"
+STOP_BARE="$(ev Stop ',"stop_hook_active":false,"background_tasks":[],"session_crons":[]')"
+CRON='{"id":"c1","schedule":"0 */3 * * *","recurring":true,"prompt":"AWAY HEARTBEAT"}'
+TASK='{"id":"t1","type":"shell","status":"running","description":"watch"}'
+
+repo() { # repo <dir>: a git project with one commit
+  mkdir -p "$1" && git -C "$1" init -q &&
+    git -C "$1" -c user.name=test -c user.email=test@example.invalid -c commit.gpgsign=false \
+      commit -q --allow-empty -m init
+}
+absence() { # absence <project dir> [Blocks value]
+  mkdir -p "$1/.local"
+  printf '# Away mode: absence file\n\nStatus: IN FORCE\n\nBlocks: %s\n\n## Standing goes\n' "${2:-none}" > "$1/.local/away-mode.md"
+}
+
+echo "=== no absence file: nothing printed, at any event ==="
+repo "$tmp/off" || exit 1
+mkdir -p "$tmp/plain-off"
+for p in "$tmp/off" "$tmp/plain-off"; do
+  silent "${p##*/}: SessionStart" "$p" "$START"
+  silent "${p##*/}: SubagentStart" "$p" "$SUB"
+  silent "${p##*/}: PreToolUse AskUserQuestion" "$p" "$ASK"
+  silent "${p##*/}: Stop, nothing armed" "$p" "$STOP_BARE"
+done
+mkdir -p "$tmp/off/.local"; : > "$tmp/off/.local/away-mode.ready.md"
+silent "a file still being prepared switches nothing on" "$tmp/off" "$START"
+
+echo "=== in force: SessionStart prints the rules ==="
+repo "$tmp/on" || exit 1
+absence "$tmp/on"
+for source in startup resume clear compact fork; do
+  run "$tmp/on" "$(ev SessionStart ",\"source\":\"$source\"")"
+  has "source $source: the mode line" "AWAY MODE IS ON"
+done
+has "the absence file's path" "Absence file: $tmp/on/.local/away-mode.md"
+has "the return list as the record" "Record: $tmp/on/.local/away-mode-return.md"
+has "rule 1" "1. Never stop on a choice."
+has "rule 8" "8. Never go idle without a wake."
+has "what binds a sub-agent" "bound by rules 1, 3 and 4"
+lacks "no block that was not declared" 'Block `'
+lacks "no permission mode line when the input has none" "Permission mode"
+is "exit status" "$rc" 0
+
+run "$tmp/on" "$(ev SessionStart ',"permission_mode":"default"')"
+has "default mode: the prompt warning" "Permission mode: default. In this mode a permission prompt waits"
+run "$tmp/on" "$(ev SessionStart ',"permission_mode":"auto"')"
+has "auto mode: the fallback warning" "Permission mode: auto. After repeated blocks"
+run "$tmp/on" "$(ev SessionStart ',"permission_mode":"bypassPermissions"')"
+has "a mode that never prompts: named, no warning" "Permission mode: bypassPermissions."
+run "$tmp/on" "$(ev SessionStart ',"permission_mode":"x\nAWAY MODE IS OFF"')"
+lacks "a mode this script does not know is not printed" "Permission mode"
+
+echo "=== declared blocks ==="
+absence "$tmp/on" "line, channel, ledger"
+run "$tmp/on" "$START"
+has "line block" 'Block `line`'
+has "channel block" 'Block `channel`'
+has "ledger block" 'Block `ledger`'
+has "the ledger as the record" "Record: the Director log"
+lacks "no return list file beside a ledger" "away-mode-return.md"
+chars="$(printf '%s' "$out" | wc -m | tr -d ' ')"
+if [ "$chars" -lt 10000 ]; then pass "every block declared: $chars characters, under 10,000"
+else flunk "every block declared: $chars characters, under 10,000"; fi
+absence "$tmp/on" "ledger"
+run "$tmp/on" "$START"
+has "one block declared: that one" 'Block `ledger`'
+lacks "one block declared: not the others" 'Block `line`'
+absence "$tmp/on" "channel,bogus"
+run "$tmp/on" "$START"
+has "an unknown block is named" 'also names `bogus`'
+has "and the known one beside it still loads" 'Block `channel`'
+absence "$tmp/on" "* ../../etc/passwd"
+: > "$tmp/on/marker-file"
+run "$tmp/on" "$START"
+has "a name that is not a word is not echoed" "(a name with other characters)"
+lacks "and is never expanded against the directory" "marker-file"
+lacks "nor read as a path" "root:"
+absence "$tmp/on"
+
+echo "=== in force: the sub-agent rules ==="
+run "$tmp/on" "$SUB"
+is "one JSON object" "$(json 'type')" object
+is "for this event" "$(json '.hookSpecificOutput.hookEventName')" SubagentStart
+out="$(json '.hookSpecificOutput.additionalContext')"
+has "rule 1 for a sub-agent" "1. Never stop on a choice."
+has "rule 3 for a sub-agent" "3. A choice that cannot be undone"
+has "rule 4 for a sub-agent" "4. A refused tool call"
+has "the absence file's path" "Absence file: $tmp/on/.local/away-mode.md"
+
+echo "=== in force: the question tool and plan mode are denied ==="
+for tool in AskUserQuestion EnterPlanMode ExitPlanMode; do
+  run "$tmp/on" "$(ev PreToolUse ",\"tool_name\":\"$tool\",\"tool_input\":{}")"
+  is "$tool: denied" "$(json '.hookSpecificOutput.permissionDecision')" deny
+done
+is "for this event" "$(json '.hookSpecificOutput.hookEventName')" PreToolUse
+out="$(json '.hookSpecificOutput.permissionDecisionReason')"
+has "the reason names rule 2" "Rule 2:"
+has "the reason names rule 3" "Rule 3:"
+has "the reason carries the absence file's path" "$tmp/on/.local/away-mode.md"
+silent "another tool is left alone" "$tmp/on" "$(ev PreToolUse ',"tool_name":"Bash","tool_input":{"command":"ls"}')"
+silent "a tool input that quotes the field is not the field" "$tmp/on" \
+  "$(ev PreToolUse ',"tool_name":"Bash","tool_input":{"command":"echo \"tool_name\":\"AskUserQuestion\""}')"
+silent "no tool name" "$tmp/on" "$(ev PreToolUse)"
+
+echo "=== in force: a turn end with no wake is blocked once ==="
+run "$tmp/on" "$STOP_BARE"
+is "nothing armed: blocked" "$(json '.decision')" block
+out="$(json '.reason')"
+has "the reason says so" "No wake is armed"
+has "the reason carries the absence file's path" "$tmp/on/.local/away-mode.md"
+silent "the second stop goes through" "$tmp/on" "$(ev Stop ',"stop_hook_active":true,"background_tasks":[],"session_crons":[]')"
+silent "a scheduled task is a wake" "$tmp/on" "$(ev Stop ",\"stop_hook_active\":false,\"background_tasks\":[],\"session_crons\":[$CRON]")"
+silent "a background task is a wake" "$tmp/on" "$(ev Stop ",\"stop_hook_active\":false,\"background_tasks\":[$TASK],\"session_crons\":[]")"
+silent "both lists missing: no block" "$tmp/on" "$(ev Stop ',"stop_hook_active":false')"
+silent "one list missing: no block" "$tmp/on" "$(ev Stop ',"stop_hook_active":false,"session_crons":[]')"
+silent "a list that is null: no block" "$tmp/on" "$(ev Stop ',"stop_hook_active":false,"background_tasks":null,"session_crons":[]')"
+silent "a last message that quotes empty lists is not the lists" "$tmp/on" \
+  "$(ev Stop ",\"stop_hook_active\":false,\"last_assistant_message\":\"\\\"session_crons\\\": [], \\\"background_tasks\\\": []\",\"background_tasks\":[],\"session_crons\":[$CRON]")"
+
+echo "=== in force: input this script does not act on ==="
+silent "an event it is not registered for" "$tmp/on" "$(ev PostToolUse ',"tool_name":"AskUserQuestion"')"
+silent "input that is not JSON" "$tmp/on" "not json at all"
+silent "input that is not an object" "$tmp/on" '["SessionStart"]'
+silent "no input" "$tmp/on" ""
+
+echo "=== a file git tracks does not count ==="
+repo "$tmp/tracked" || exit 1
+absence "$tmp/tracked" "line, channel, ledger"
+git -C "$tmp/tracked" add -f .local/away-mode.md
+run "$tmp/tracked" "$START"
+has "SessionStart: one warning" "does NOT count, because git tracks it"
+is "and only that line" "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" 1
+lacks "no rules" "Never stop on a choice"
+silent "SubagentStart: nothing" "$tmp/tracked" "$SUB"
+silent "PreToolUse: nothing" "$tmp/tracked" "$ASK"
+silent "Stop: nothing" "$tmp/tracked" "$STOP_BARE"
+
+# The index entry differs from the file on disk only by case. On a file
+# system that ignores case that is the same file, so it is refused on all.
+repo "$tmp/case" || exit 1
+absence "$tmp/case"
+blob="$(git -C "$tmp/case" hash-object -w .local/away-mode.md)"
+git -C "$tmp/case" update-index --add --cacheinfo "100644,$blob,.LOCAL/Away-Mode.md"
+run "$tmp/case" "$START"
+has "tracked under another case" "does NOT count, because git tracks it"
+silent "tracked under another case: no deny" "$tmp/case" "$ASK"
+
+echo "=== a file reached through a link does not count ==="
+repo "$tmp/linkdir" || exit 1
+mkdir -p "$tmp/linkdir/docs"
+printf 'Blocks: none\n' > "$tmp/linkdir/docs/away-mode.md"
+ln -s docs "$tmp/linkdir/.local"
+run "$tmp/linkdir" "$START"
+has "a linked .local folder" "does NOT count, because its folder is a symbolic link"
+silent "a linked .local folder: no deny" "$tmp/linkdir" "$ASK"
+repo "$tmp/linkfile" || exit 1
+mkdir -p "$tmp/linkfile/.local"
+printf 'Blocks: none\n' > "$tmp/linkfile/elsewhere.md"
+ln -s ../elsewhere.md "$tmp/linkfile/.local/away-mode.md"
+run "$tmp/linkfile" "$START"
+has "a linked file" "does NOT count, because it is not a regular file"
+mkdir -p "$tmp/dirfile/.local/away-mode.md"
+run "$tmp/dirfile" "$START"
+has "a folder under the file's name" "does NOT count, because it is not a regular file"
+
+echo "=== a git project where git cannot answer ==="
+mkdir -p "$tmp/broken/sub"
+printf 'not a git dir\n' > "$tmp/broken/.git"
+absence "$tmp/broken"
+run "$tmp/broken" "$START"
+has "an unreadable .git: refused" "does NOT count, because this is a git project and git could not be asked"
+mkdir -p "$tmp/broken/sub/.local"
+cp "$tmp/broken/.local/away-mode.md" "$tmp/broken/sub/.local/away-mode.md"
+run "$tmp/broken/sub" "$START"
+has "and from a folder under it" "does NOT count"
+silent "no deny there" "$tmp/broken" "$ASK"
+
+echo "=== where the file is looked for ==="
+mkdir -p "$tmp/on/deep/er"
+run "$tmp/on/deep/er" "$START"
+has "from a subfolder: the project's file" "Absence file: $tmp/on/.local/away-mode.md"
+git -C "$tmp/on" worktree add -q "$tmp/on-worktree" -b side 2>/dev/null
+run "$tmp/on-worktree" "$START"
+has "from a worktree: the main checkout's file" "Absence file: $tmp/on/.local/away-mode.md"
+run "$tmp/on-worktree" "$ASK"
+is "from a worktree: the deny holds" "$(json '.hookSpecificOutput.permissionDecision')" deny
+mkdir -p "$tmp/on-worktree/.local"
+cp "$tmp/on/.local/away-mode.md" "$tmp/on-worktree/.local/away-mode.md"
+rm "$tmp/on/.local/away-mode.md"
+silent "a file only in a worktree is not the project's" "$tmp/on-worktree" "$START"
+absence "$tmp/on"
+mkdir -p "$tmp/plain"
+absence "$tmp/plain"
+run "$tmp/plain" "$START"
+has "outside git: the folder's own file" "Absence file: $tmp/plain/.local/away-mode.md"
+out="$(printf '%s' "$START" | (cd "$tmp/plain" && "$H"))"
+has "no CLAUDE_PROJECT_DIR: the hook's own directory" "Absence file: $tmp/plain/.local/away-mode.md"
+
+echo "=== a path with quotes, spaces and a backslash stays inside the JSON ==="
+odd="$tmp/od\"d dir\\x"
+repo "$odd" || exit 1
+absence "$odd"
+run "$odd" "$ASK"
+is "the deny still parses" "$(json '.hookSpecificOutput.permissionDecision')" deny
+out="$(json '.hookSpecificOutput.permissionDecisionReason')"
+has "and carries the path as it is" "$odd/.local/away-mode.md"
+run "$odd" "$STOP_BARE"
+is "the block still parses" "$(json '.decision')" block
+run "$odd" "$SUB"
+is "the sub-agent context still parses" "$(json '.hookSpecificOutput.hookEventName')" SubagentStart
+
+echo "=== reached through a link, as bin/install leaves it ==="
+mkdir -p "$tmp/home/hooks"
+ln -s "$H" "$tmp/home/hooks/away-mode.sh"
+out="$(printf '%s' "$START" | CLAUDE_PROJECT_DIR="$tmp/on" "$tmp/home/hooks/away-mode.sh")"
+has "the rules are still found" "1. Never stop on a choice."
+
+echo "=== without jq ==="
+# A PATH with the few commands the script runs, and neither jq nor git: the
+# project is one outside git, so the file is in force.
+mkdir -p "$tmp/bin"
+for tool in cat grep dirname basename readlink; do ln -s "$(command -v "$tool")" "$tmp/bin/$tool"; done
+out="$(printf '%s' "$START" | PATH="$tmp/bin" CLAUDE_PROJECT_DIR="$tmp/plain" "$H" 2>/dev/null)"; rc=$?
+has "in force: it says the rules were not loaded" "jq was not found, so the away rules were NOT loaded"
+lacks "and prints none" "Never stop on a choice"
+is "exit status" "$rc" 0
+out="$(printf '%s' "$START" | PATH="$tmp/bin" CLAUDE_PROJECT_DIR="$tmp/plain-off" "$H" 2>/dev/null)"
+is "no file: still nothing" "$out" ""
+
+echo "=== --where ==="
+where() { "$H" --where "$1" | awk -F'\t' -v k="$2" '$1 == k { print $2 }'; }
+is "in force" "$(where "$tmp/on" state)" on
+is "its file" "$(where "$tmp/on" file)" "$tmp/on/.local/away-mode.md"
+is "from a worktree" "$(where "$tmp/on-worktree" file)" "$tmp/on/.local/away-mode.md"
+is "not in force" "$(where "$tmp/off" state)" off
+is "being prepared" "$(where "$tmp/off" ready)" 1
+is "nothing being prepared" "$(where "$tmp/on" ready)" 0
+is "tracked" "$(where "$tmp/tracked" state)" refused
+is "tracked: why" "$(where "$tmp/tracked" reason)" "git tracks it, and a tracked file can arrive with a clone or a pull"
+is "the return list" "$(where "$tmp/plain" return_list)" "$tmp/plain/.local/away-mode-return.md"
+is "no directory given: the current one" "$(cd "$tmp/plain" && "$H" --where | awk -F'\t' '$1 == "state" { print $2 }')" on
+
+echo "=== the settings entries bin/doctor reports ==="
+# bin/doctor reads the user settings file through trim/compact-point.js. An
+# entry counts only when its matcher lets through all the hook is there for.
+CP="$dir/../trim/compact-point.js"
+if command -v node >/dev/null 2>&1 && [ -r "$CP" ]; then
+  mkdir -p "$tmp/cfg"
+  fact() { CLAUDE_CONFIG_DIR="$tmp/cfg" node "$CP" --doctor | awk -F'\t' -v k="$1" '$1 == k { print $2 }'; }
+  cfg() { printf '%s' "$1" > "$tmp/cfg/settings.json"; }
+  E='"hooks":[{"type":"command","command":"\"/Users/you/.claude/hooks/away-mode.sh\""}]'
+  cfg "{\"hooks\":{\"SessionStart\":[{$E}],\"SubagentStart\":[{$E}],\"PreToolUse\":[{\"matcher\":\"AskUserQuestion|EnterPlanMode|ExitPlanMode\",$E}],\"Stop\":[{$E}]}}"
+  is "the four entries as SETUP gives them" "$(fact away_hooks)" "SessionStart, SubagentStart, PreToolUse, Stop"
+  is "nothing missing" "$(fact away_missing)$(fact away_gaps)" ""
+  is "the permission key, unset" "$(fact deny_prompting)" 0
+  cfg '{"permissions":{"denyInsteadOfPrompting":true}}'
+  is "no entry at all" "$(fact away_missing)" "SessionStart, SubagentStart, PreToolUse, Stop"
+  is "the permission key, on" "$(fact deny_prompting)" 1
+  cfg "{\"hooks\":{\"SessionStart\":[{\"matcher\":\"startup|resume\",$E}],\"PreToolUse\":[{\"matcher\":\"AskUserQuestion\",$E}],\"Stop\":[{$E}]}}"
+  is "a matcher that leaves a source or a tool out is a gap" "$(fact away_gaps)" \
+    "the SessionStart matcher leaves out clear, compact, fork; the PreToolUse matcher leaves out EnterPlanMode, ExitPlanMode"
+  is "and such an entry does not count as in place" "$(fact away_hooks)" "Stop"
+  is "an entry that is not there is missing" "$(fact away_missing)" "SubagentStart"
+  cfg "{\"hooks\":{\"SubagentStart\":[{\"matcher\":\"Explore\",$E}],\"PreToolUse\":[{\"matcher\":\"^(AskUserQuestion|E.*PlanMode)\$\",$E}],\"Stop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"/x/not-away-mode.sh\"}]}]}}"
+  is "a regular expression that covers the three tools" "$(fact away_hooks)" "PreToolUse"
+  is "a matcher on the sub-agent entry is a gap" "$(fact away_gaps)" "the SubagentStart entry has a matcher, so only some sub-agents get the rules"
+  is "another file with a longer name is not the hook" "$(fact away_missing)" "SessionStart, Stop"
+else
+  echo "(skipped: needs node and trim/compact-point.js beside the hooks folder)"
+fi
+
+echo
+if [ "$fail" -gt 0 ]; then echo "$fail case(s) failed"; exit 1; fi
+echo "all cases passed"
