@@ -130,11 +130,11 @@ function pointFor(window, pct) {
 // word ending in the hook's file name. It reads the command as text, not as
 // shell: enough to tell a registered hook from none, from one under another
 // event, or from a file with a longer name.
-function hookGroups(settings, event, file, usable = (h) => h.type == null || h.type === 'command') {
+function hookGroups(settings, event, file) {
   const groups = settings.hooks && Array.isArray(settings.hooks[event]) ? settings.hooks[event] : [];
   const word = new RegExp(`(^|[/\\s])${file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s|$)`);
   return groups.filter((g) => g && Array.isArray(g.hooks) && g.hooks.some((h) => h
-    && usable(h)
+    && (h.type == null || h.type === 'command')
     && typeof h.command === 'string'
     && word.test(h.command.replace(/["']/g, ''))));
 }
@@ -161,42 +161,68 @@ function matcherCovers(matcher, value) {
 // The away-mode hook serves four events, and each needs its own entry. An
 // entry counts when its matcher lets through everything the hook is there
 // for: every way a session starts, and the three tools it denies. Stop takes
-// no matcher. A matcher on SubagentStart limits which sub-agents get the
-// rules: it is tried on a few agent types, one of them made up, and reported
-// when it leaves any out.
+// no matcher. For SubagentStart only a matcher that plainly lets every agent
+// type through counts: agent types are open-ended, so no list of them can
+// show that another matcher is complete.
 const AWAY_NEEDS = {
   SessionStart: ['startup', 'resume', 'clear', 'compact', 'fork'],
-  SubagentStart: ['general-purpose', 'Explore', 'Plan', 'some-agent-of-yours'],
+  SubagentStart: null,
   PreToolUse: ['AskUserQuestion', 'EnterPlanMode', 'ExitPlanMode'],
   Stop: [],
 };
-// A handler the hook can act through: a command that Claude Code waits for
-// and runs every time. The docs (hooks) say an async handler's decisions
-// have no effect and an `if` condition filters when a handler runs.
-const awayHandler = (h) => h.type === 'command' && h.async !== true && h.if == null;
+const EVERY_AGENT = new Set(['', '*', '.*', '^.*$', '(.*)']);
+
+// The handler fields that leave a command handler a guard. Any other field
+// (`if`, `async`, `asyncRewake`, `once`, or one this file does not know)
+// can keep it from running in time or at all, so a handler that has one is
+// not counted.
+const GUARD_FIELDS = new Set(['type', 'command', 'args', 'timeout', 'statusMessage', 'shell', 'onFailure']);
+
+// A handler's command line as text: the command, then the argument list of
+// the exec form.
+function commandText(h) {
+  if (!h || typeof h.command !== 'string') return '';
+  const args = Array.isArray(h.args) ? h.args.filter((a) => typeof a === 'string') : [];
+  return [h.command, ...args].join(' ').replace(/["']/g, '');
+}
+
+// The hook named where a command goes: first on the line, or after a pipe or
+// a separator, with at most a shell or env in front, and not in its --where
+// mode. Like the PreCompact reader above this reads text: it tells an entry
+// that runs the hook from one that only mentions it, and proves nothing
+// about whether the command works.
+const AWAY_NAMED = /(^|[/\s])away-mode\.sh(\s|$)/;
+const AWAY_RUN = /(?:^|[|;&])\s*(?:(?:\S*\/)?(?:env|bash|sh|zsh)\s+)*(?:\S*\/)?away-mode\.sh(?!\S)(?!\s+--where)/;
+const awayGroups = (settings, event, test) => (settings.hooks && Array.isArray(settings.hooks[event]) ? settings.hooks[event] : [])
+  .filter((g) => g && Array.isArray(g.hooks) && g.hooks.some(test));
+const namesAway = (h) => AWAY_NAMED.test(commandText(h));
+const runsAway = (h) => h.type === 'command' && Object.keys(h).every((k) => GUARD_FIELDS.has(k)) && AWAY_RUN.test(commandText(h));
+
 function awayHooks(settings) {
   const present = [];
   const missing = [];
   const gaps = [];
   for (const [event, needs] of Object.entries(AWAY_NEEDS)) {
-    const groups = hookGroups(settings, event, 'away-mode.sh', awayHandler);
+    const groups = awayGroups(settings, event, runsAway);
     if (!groups.length) {
-      if (hookGroups(settings, event, 'away-mode.sh', () => true).length) {
-        gaps.push(`the ${event} handler is async, has an \`if\` condition or is not a command, so it does not guard`);
+      if (awayGroups(settings, event, namesAway).length) {
+        gaps.push(`the ${event} entry names the hook, but not as a plain command handler that runs it`);
       } else {
         missing.push(event);
       }
-      continue;
+    } else if (needs === null) {
+      if (groups.some((g) => g.matcher == null || EVERY_AGENT.has(g.matcher))) present.push(event);
+      else gaps.push(`the ${event} entry has a matcher, and this check cannot show that it lets every sub-agent through`);
+    } else {
+      const left = needs.filter((v) => !groups.some((g) => matcherCovers(g.matcher, v)));
+      if (left.length) gaps.push(`the ${event} matcher leaves out ${left.join(', ')}`);
+      else present.push(event);
     }
-    const left = needs.filter((v) => !groups.some((g) => matcherCovers(g.matcher, v)));
-    if (!left.length) present.push(event);
-    else if (event === 'SubagentStart') gaps.push('the SubagentStart matcher leaves some sub-agents without the rules');
-    else gaps.push(`the ${event} matcher leaves out ${left.join(', ')}`);
   }
-  // One switch turns every hook off, whatever the entries say.
+  // One switch turns hooks off whatever the entries say. A local settings
+  // file can turn them back on, and this file is the only one read here.
   if (settings.disableAllHooks === true) {
-    gaps.unshift('disableAllHooks is on, so no hook runs');
-    return { present: [], missing, gaps };
+    gaps.unshift('disableAllHooks is on in this file, so hooks do not run unless a local settings file turns them back on');
   }
   return { present, missing, gaps };
 }

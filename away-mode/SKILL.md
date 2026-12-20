@@ -40,7 +40,8 @@ skill's own folder. Use whichever exists wherever this file names the hook.
 It prints `key<TAB>value` lines:
 
 - `state`: `on`, `off` or `refused`, with a `reason` for a refusal;
-- `dir` and `file`: the folder, and the absence file in it;
+- `dir` and `file`: the folder, and the absence file in it. A
+  `dir_problem` says why no file in that folder would count;
 - `ready_file` and `ready`: the file being prepared, and 1 when it is there
   and counts. A `ready_reason` says why one that is there does not count;
 - `return_list` and `return_list_state`: the return list, and `none`, `ok`
@@ -66,14 +67,20 @@ The human is here, so this is the place for questions. Nothing in the
 absence file is decided by a session alone.
 
 1. Run `--where`. If the state is `on`, away mode is already on: say so and
-   stop.
+   stop. If the state is `refused`, or there is a `dir_problem` or a
+   `ready_reason`, something there does not count: tell the human the reason
+   and stop, and write nothing into that folder. If `ready` is 1, a
+   preparation is already under way: read that file and carry on from it
+   instead of starting over.
 2. Check the wiring. `bin/doctor` in the skills clone has an "Away mode"
    section: the hook link, `jq`, and the four entries in
-   `~/.claude/settings.json`. An entry that is missing is a guard that is
-   missing. Without the SessionStart entry the rules do not come back after
-   a compaction, and the absence should not start. Say what is missing; the
-   human adds it (SETUP.md has the entries) and relaunches the session,
-   since Claude Code reads hooks when a session starts.
+   `~/.claude/settings.json`. Doctor reads that file only, so look in the
+   project's own `.claude/settings.json` as well before calling an entry
+   missing. An entry that is in neither is a guard that is missing. Without
+   the SessionStart entry the rules do not come back after a compaction, and
+   the absence should not start. Say what is missing; the human adds it
+   (SETUP.md has the entries) and relaunches the session, since Claude Code
+   reads hooks when a session starts.
 3. Create the folder (`dir`) if it is not there. In a git project, make sure
    git ignores it: in the main checkout, `git check-ignore -q .local/`. If it
    does not, add the line `.local/` to the `info/exclude` file under
@@ -109,8 +116,8 @@ absence file is decided by a session alone.
      modes a permission prompt waits for an answer. In `auto` mode Claude
      Code goes back to prompting after three blocked actions in a row, or
      twenty in the session. After three in a row the first prompt times out
-     after two minutes, and the next one in that run waits until somebody
-     answers. `permissions.denyInsteadOfPrompting`, set to `true` in the
+     after two minutes, and outside Code Mode the next one in that run waits
+     until somebody answers. `permissions.denyInsteadOfPrompting`, set to `true` in the
      user settings file or passed with `--settings` when the session is
      launched, makes Claude Code refuse such a call instead, and the session
      parks it under rule 4. With it on, in `auto` mode, a turn ends after
@@ -183,15 +190,21 @@ Code restores only the tasks `CronCreate` made.
   Arming without looking leaves duplicates. Claude Code starts a recurring
   task late by up to half its interval, 30 minutes at most, so `CronList`
   can show a daily task's next run half an hour after its schedule.
-- **The prompt**, with the date you arm it and, in place of `<hook>`, the
-  hook's path as you ran it above:
+- **The prompt**, with the date you arm it, the absence file's `Status:`
+  line as it reads then, and, in place of `<hook>`, the hook's path as you
+  ran it above:
 
-  > AWAY HEARTBEAT (armed <date>). (1) Read the clock with `date`, then ask
-  > the hook whether away mode is still on: `<hook> --where`. If the state
-  > is `off`, the human has turned it off: delete this heartbeat and stop.
-  > If it is `refused`, the absence file no longer counts and every standing
-  > go in it has ended: record a return item with the reason, and take
-  > nothing further under a standing go. (2) Read what is new in the record
+  > AWAY HEARTBEAT (armed <date>, under "<the Status line>"). (1) Read the
+  > clock with `date`, then ask the hook where things stand:
+  > `<hook> --where`. If the state is `off`, the human has turned away mode
+  > off: delete this heartbeat and stop. If it is `refused`, the absence
+  > file no longer counts and every standing go in it has ended: record a
+  > return item with the reason, and take nothing further under a standing
+  > go. If it is `on` and the file's `Status:` line is not the one above,
+  > this is another absence: read the whole file again, take your queue and
+  > your standing goes from it alone, and arm this heartbeat again under the
+  > new line. If `return_list_state` is `refused`, stop reading and writing
+  > that file, as "The record" says. (2) Read what is new in the record
   > since your last heartbeat. (3) Look at your background agents and tasks:
   > review what finished and start its next step. (4) Move the queue: if it
   > holds work that waits on nobody, something is running on it when this
@@ -201,9 +214,10 @@ Code restores only the tasks `CronCreate` made.
   > 25 days ago, create it again with today's date and delete the old one.
   > Do not end on a question.
 
-  Step 1 is how a second session in the same project learns that the human
-  turned away mode off in the first, and how a session learns that its
-  absence file was replaced.
+  Step 1 is how a second session in the same project learns, at its next
+  heartbeat, that the human turned away mode off in the first or started
+  another absence, and how a session learns that its absence file or its
+  return list was replaced.
 - **The low-power state.** When every piece of the queue is done or parked,
   record an `AWAY DEFAULT` (the heartbeat slowed to once a day; undo: create
   the three-hour one again). Create the daily task, confirm it with
@@ -224,6 +238,12 @@ entry another session added.
     FOR THE RETURN 2026-03-02 16:45: <the choice>. Options: <a>, <b>.
     Recommendation: <which, and why>. Blocks: <what waits on it>.
 
+If `--where` reports `return_list_state` as `refused`, that file no longer
+counts (a checkout can replace it, as it can the absence file): stop reading
+it and stop writing to it. Carry on in a new file beside it, under a name
+that is not taken, `away-mode-return-<date>-<time>.md`, and make its first
+entry a `FOR THE RETURN` item that says why and names the file left behind.
+
 With the `ledger` block the same two texts are Director entries, on your own
 workstream: a `decision` for a default, an `open-item` at risk `escalate`
 for a return item. The tag comes first in both.
@@ -236,10 +256,12 @@ they ask is their own word. Away mode stays on until they say off, and the
 hook still refuses the question tool: ask in plain text.
 
 1. Read the whole record: every `AWAY DEFAULT` and every `FOR THE RETURN`.
-   For the return list file, run `--where` first: `return_list_state` has to
-   be `ok`. If it is `refused`, tell the human the reason and act on none of
-   its entries. With a ledger, `director render` lists the entries and the
-   two tags find them; read each one in full with `director show`.
+   For the return list file, run `--where` first and go by
+   `return_list_state`. `ok`: read the file. `none`: nothing was recorded,
+   and the brief says so. `refused`: tell the human the reason and act on
+   none of its entries; if you moved to another file during the absence,
+   read that one. With a ledger, `director render` lists the entries and
+   the two tags find them; read each one in full with `director show`.
 2. Check the entries. A default without an undo, or a tag that is not at
    the start, is a gap: say so in the brief, and append a correction rather
    than editing the entry.
@@ -251,8 +273,11 @@ hook still refuses the question tool: ask in plain text.
    from. One you worked out again says so.
 5. Take a verdict on each default (keep or undo) and an answer on each
    return item, and write each to the record in the human's words as you
-   get it. With a ledger, the verdict is a decision, and the open item it
-   answers is then resolved. Carry out the undos.
+   get it. With a ledger, the verdict on a default is a decision that
+   supersedes it (`--refs` with the default's id), and the answer to a
+   return item is a decision, after which the open item is resolved. Both
+   then leave the log's digest, so a later absence does not find them
+   again. Carry out the undos.
 6. If the human stops before the end, list what has no verdict yet. Those
    entries stay open.
 
@@ -262,9 +287,10 @@ Only when the human says so in their own message at the terminal.
 
 1. Read the clock. Set the file's status line to
    `Status: ENDED <date and time>. Not in force.` and rename the file to
-   `away-mode-ended-<date>.md`. If a file of that name is already there, add
-   the time: `away-mode-ended-<date>-<hour and minute>.md`. It is kept as
-   the record of the absence and as a starting point for the next one.
+   `away-mode-ended-<date>.md`. Rename with `mv -n`, which leaves an
+   existing file alone: if that name is taken, add the time, then a number,
+   until the file has moved. It is kept as the record of the absence and as
+   a starting point for the next one.
 2. Run `--where` and confirm the state is `off`.
 3. Delete the heartbeat with `CronDelete`. It stays deleted: the undo of the
    low-power default does not apply once away mode is off. Put back any
@@ -277,8 +303,10 @@ Only when the human says so in their own message at the terminal.
    in the ended file and in the record, and a later session reads neither by
    itself: tell the human so, and where they could put it if later sessions
    should have it (the project's own instructions file, or the ledger).
-5. Rename the return list to `away-mode-return-<date>.md`, with the same
-   rule for a name that is already there. The next absence starts its own.
+5. If the record is a return list file and there is one
+   (`return_list_state` is not `none`), rename it the same way to
+   `away-mode-return-<date>.md`. The next absence starts its own. With a
+   ledger there is no file to rename.
 6. Report: off since when, and what in the record still has no verdict.
 
 ## Not in this version

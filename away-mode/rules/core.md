@@ -31,9 +31,10 @@ Rules:
 2. A choice that can be undone, inside a standing go: take the option you
    would have recommended. Record it, starting with `AWAY DEFAULT`: what you
    chose, why, how to undo it.
-3. Every other choice (one that cannot be undone, one that sits on the risk
-   line, one that no standing go covers): do not do it and do not wait for
-   it. Record a return item starting with `FOR THE RETURN`: the options, your
+3. Every other choice: do not do it and do not wait for it. That is one that
+   cannot be undone, one that no standing go covers, and one on the risk
+   line, which a standing go covers only by naming that very action. Record a
+   return item starting with `FOR THE RETURN`: the options, your
    recommendation, what it blocks. Move the work that depends on it to the
    end of your queue and carry on.
 4. A refused tool call is a rule 3 choice. Park it. The hook's own refusal

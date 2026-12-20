@@ -491,8 +491,9 @@ fi
 
 echo
 echo "Away mode"
-# Optional, like the hook above: the links do nothing until four entries in
-# settings.json name the hook, and bin/install never edits that file.
+# Optional, like the hook above: the hook runs only for the events a
+# settings entry registers it under, and bin/install never edits a settings
+# file.
 check_link "$HOME/.claude/skills/away-mode" away-mode "optional: the away-mode skill (bin/install)"
 check_link "$HOME/.claude/hooks/away-mode.sh" hooks/away-mode.sh "optional: delivers the away rules (bin/install)"
 check_cmd "jq (away-mode hook)" jq "without it the hook loads no rules and guards nothing"

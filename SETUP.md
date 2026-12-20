@@ -122,9 +122,9 @@ install exits 0.
     ln -s "$REPO/agents/scout.md"             ~/.claude/agents/scout.md
     ln -s "$REPO/commands/iterate.md"         ~/.claude/commands/iterate.md
     ln -s "$REPO/hooks/pre-compact.sh"        ~/.claude/hooks/pre-compact.sh
-    ln -s "$REPO/copilot-loop"                ~/.claude/skills/copilot-loop
     ln -s "$REPO/away-mode"                   ~/.claude/skills/away-mode
     ln -s "$REPO/hooks/away-mode.sh"          ~/.claude/hooks/away-mode.sh
+    ln -s "$REPO/copilot-loop"                ~/.claude/skills/copilot-loop
 
 copilot-loop runs its lanes through delegate-build's mechanics, so its link
 belongs only beside a `delegate-build` link into this same clone.
@@ -500,8 +500,8 @@ permission prompt, and nobody answers one during an absence. In the
 `default`, `acceptEdits` and `plan` modes a prompt waits. In `auto` mode,
 Claude Code goes back to prompting after three blocked actions in a row, or
 twenty in a session. After three in a row the first prompt times out after
-two minutes and the session carries on, but the next one in the same run
-waits for an answer.
+two minutes and the session carries on, but outside Code Mode the next one
+in the same run waits for an answer.
 
 `permissions.denyInsteadOfPrompting` is the setting for this. Set to `true`
 in the user settings file, or in a settings file passed with `--settings`
@@ -521,11 +521,14 @@ recommends it for the absence.
 `bin/doctor` has an "Away mode" section: the two links, `jq`, which of the
 four entries the user settings file holds, the permission setting above, and
 whether away mode is on for the project it is run from. An entry is reported
-as a gap when its matcher leaves out part of what the hook is there for, or
-when its handler is `async` or carries an `if` condition, and so is
-`disableAllHooks`. Doctor reads the user settings file only: entries in a
-project's own settings, and a managed setting that turns user hooks off, are
-outside what it sees.
+as a gap when its matcher leaves out part of what the hook is there for,
+when its handler is not a plain command that runs the hook (a background or
+conditional handler, or a command that only mentions it), and when
+`disableAllHooks` is on. A `SubagentStart` matcher counts only when it
+plainly lets every agent type through. Doctor reads the command as text, and
+the user settings file only: it does not show that the command works, and
+entries in a project's own settings, a local settings file and managed
+settings are outside what it sees.
 
 `hooks/away-mode.test.sh` runs the hook against crafted input for each event
 in throwaway projects: no file, a file in force, a tracked file, a linked

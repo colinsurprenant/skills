@@ -40,10 +40,15 @@ ctl=$'\n\r\t'
 flat() { printf '%s' "${1//[$ctl]/ }"; }
 
 # Git is asked whether it tracks the file, so nothing inherited from the
-# environment may point it at another repository or another index.
-unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY \
-  GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_NAMESPACE GIT_PREFIX \
-  GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT
+# environment may change where it looks or how it reads a path. Every GIT_
+# variable goes, whatever it is, except the ones that only say where git's
+# own configuration and programs are.
+for v in $(compgen -e); do
+  case "$v" in
+    GIT_CONFIG_GLOBAL|GIT_CONFIG_SYSTEM|GIT_CONFIG_NOSYSTEM|GIT_EXEC_PATH) ;;
+    GIT_*) unset "$v" ;;
+  esac
+done
 
 # The rules sit beside this script in the clone, and the script is reached
 # through a link, so follow the link before looking.
@@ -74,6 +79,10 @@ under_dotgit() {
 # checkout from a worktree: there the worktree's own top level is the root.
 locate() {
   local start top common cand
+  # Looked at before anything is normalized: a command substitution drops a
+  # trailing line break, and the folder then named is another one.
+  path_bad=0
+  case "$1" in *[$ctl]*) path_bad=1 ;; esac
   start="$(CDPATH='' cd -P -- "$1" 2>/dev/null && pwd -P)" || start="$1"
   root="$start"; in_git=0; git_unsure=0
   if command -v git >/dev/null 2>&1 && top="$(git -C "$start" rev-parse --show-toplevel 2>/dev/null)" && [ -n "$top" ]; then
@@ -139,12 +148,26 @@ if [ "${1:-}" = "--where" ]; then
   judge "$FILE_NAME"
   # The lines below are read as paths. One that holds a tab or a line break
   # cannot be printed whole, so nothing here is safe to act on.
-  case "$local_dir" in
-    *[$ctl]*) state=refused; why="the project's path holds a tab or a line break, which away mode does not support" ;;
-  esac
+  case "$local_dir" in *[$ctl]*) path_bad=1 ;; esac
+  if [ "$path_bad" = 1 ]; then
+    state=refused; why="the project's path holds a tab or a line break, which away mode does not support"
+  fi
+  # What would keep any file in the folder from counting, known before one
+  # is written there.
+  dir_why=""
+  if [ -L "$local_dir" ]; then
+    dir_why="it is a symbolic link"
+  elif [ -e "$local_dir" ] && [ ! -d "$local_dir" ]; then
+    dir_why="it is not a folder"
+  elif [ "$git_unsure" = 1 ]; then
+    dir_why="this is a git project and git could not be asked about it"
+  elif [ -d "$local_dir" ] && [ "$in_git" = 1 ] && [ "$(git -C "$local_dir" rev-parse --show-toplevel 2>/dev/null)" != "$root" ]; then
+    dir_why="it is not part of the project's own checkout (a submodule or a nested repository)"
+  fi
   printf 'state\t%s\n' "$state"
   printf 'reason\t%s\n' "$why"
   printf 'dir\t%s\n' "$(flat "$local_dir")"
+  printf 'dir_problem\t%s\n' "$dir_why"
   printf 'file\t%s\n' "$(flat "$file")"
   printf 'ready_file\t%s\n' "$(flat "$local_dir/$READY_NAME")"
   printf 'ready\t%s\n' "$ready"
@@ -161,6 +184,9 @@ input=$(cat)
 # CLAUDE_PROJECT_DIR is the directory the session started in, and stays there
 # when the session enters a worktree. Without it, the hook's own directory.
 locate "${CLAUDE_PROJECT_DIR:-$PWD}"
+# A project path this script cannot print whole: no file is looked for, and
+# --where says why, so the skill never turns away mode on there.
+[ "$path_bad" = 1 ] && exit 0
 judge "$FILE_NAME"
 [ "$state" = off ] && exit 0
 
@@ -205,11 +231,14 @@ fi
 # against the list and never used to build a path. Names this feature does
 # not ship are counted, and only the first few are shown: the whole block has
 # to stay under the size Claude Code allows a hook's output.
-want_line=0; want_channel=0; want_ledger=0; unknown=""; n_unknown=0
-# Only the start of the line is read, and it is split with tr: bash 3.2
-# takes minutes to substitute in a string of a few thousand characters.
-declared="$(grep -m1 -E '^Blocks:' "$file" 2>/dev/null | cut -c1-2000 | tr ',\r\t' '   ')"
-declared="${declared#Blocks:}"
+want_line=0; want_channel=0; want_ledger=0; unknown=""; n_unknown=0; cut_short=0
+# The line is split with sed and tr: bash 3.2 takes minutes to substitute in
+# a string of a few thousand characters. A line longer than 65,536 bytes is
+# read up to there and reported below, since a block named past that point
+# is not seen.
+line_bytes=$(grep -m1 -E '^Blocks:' "$file" 2>/dev/null | wc -c)
+[ "$((line_bytes))" -gt 65536 ] && cut_short=1
+declared="$(grep -m1 -E '^Blocks:' "$file" 2>/dev/null | head -c 65536 | sed 's/^Blocks://' | tr ',\r\t' '   ')"
 read -r -a names <<< "$declared"
 for name in ${names[@]+"${names[@]}"}; do
   case "$name" in
@@ -265,6 +294,10 @@ case "$event" in
       echo
       echo "The absence file's Blocks line also names $n_unknown thing(s) this feature does not ship, starting with:${unknown}. The blocks are line, channel and ledger, so nothing was loaded for the rest."
     fi
+    if [ "$cut_short" = 1 ]; then
+      echo
+      echo "away-mode hook: the absence file's Blocks line is longer than 65,536 bytes and only that much was read, so a block named after that was NOT loaded."
+    fi
     ;;
 
   SubagentStart)
@@ -281,7 +314,7 @@ case "$event" in
           permissionDecisionReason: (
             "Away mode is on: nobody is at the terminal to answer, so the away-mode hook refuses this call (rule 1). "
             + (if $agent == "true" then
-                "You are a sub-agent: if the choice cannot be undone or sits on the risk line, do not make it. Finish what does not depend on it, and report the choice with the options and your recommendation to the session that dispatched you. That session keeps the record. "
+                "You are a sub-agent. If your work order does not settle the choice, it can be undone and it stays inside the files you were given, take the option you would recommend and name it in your report. Otherwise do not make it: finish what does not depend on it, and report the choice with the options and your recommendation to the session that dispatched you, which keeps the record. The thing to report is the choice behind the question, not this refusal. "
               else
                 "Rule 2: if the choice can be undone and sits inside a standing go, take the option you would have recommended and record it, starting with AWAY DEFAULT. "
                 + "Rule 3: otherwise do not do it and do not wait for it. Record a return item starting with FOR THE RETURN, move the work that depends on it to the end of your queue and carry on. "
