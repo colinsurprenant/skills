@@ -446,8 +446,9 @@ home directory spelled out and the path in quotes of its own. A project's own
       }
     ]
 
-Claude Code reads hooks when a session starts, so relaunch the sessions that
-should have them. What each entry does while an absence file is in force:
+Claude Code normally picks up edits to hooks in a settings file while it
+runs. A session that does not have them, which the skill's rehearsal shows,
+needs a relaunch. What each entry does while an absence file is in force:
 
 - `SessionStart` prints the rules at a new session, after a resume, after
   `/clear` and after a compaction. Leave its matcher out: a matcher that
@@ -479,9 +480,11 @@ submodule or a nested repository), and git does not track it. A file that
 comes with a clone, a pull or a checkout switches nothing on: the session
 gets one line saying the file does not count, and why. The same happens when
 the project is a git project and git cannot be asked. Outside git nothing can
-tell where a file came from, so there a file counts as it is. The file being
-prepared and the return list are held to the same test, before the skill
-renames the one or reads the other back.
+tell where a file came from, so there a file counts as it is, unless its
+`.local` folder is itself a git repository. The file being prepared and the
+return list are held to the same test, before the skill renames the one or
+reads the other back. A project whose path holds a tab or a line break is
+not supported: the hook stays silent there, and its `--where` mode says why.
 
 The check is made each time the hook runs. Git replaces an ignored file
 without asking when a checkout brings a tracked file of the same name, so a
@@ -490,8 +493,8 @@ force. The hook stops counting it from its next run, and a session's
 heartbeat asks the hook before it does anything else. What a session read in
 between is not covered.
 
-The skill's prepare step adds `.local/` to the project's `.git/info/exclude`
-when git does not already ignore it.
+The skill's prepare step adds `.local/` to the `info/exclude` file of the
+project's git directory when git does not already ignore it.
 
 ### Permission prompts
 
@@ -522,13 +525,13 @@ recommends it for the absence.
 four entries the user settings file holds, the permission setting above, and
 whether away mode is on for the project it is run from. An entry is reported
 as a gap when its matcher leaves out part of what the hook is there for,
-when its handler is not a plain command that runs the hook (a background or
-conditional handler, or a command that only mentions it), and when
-`disableAllHooks` is on. A `SubagentStart` matcher counts only when it
-plainly lets every agent type through. Doctor reads the command as text, and
-the user settings file only: it does not show that the command works, and
-entries in a project's own settings, a local settings file and managed
-settings are outside what it sees.
+when the handler that names the hook runs in the background or on a
+condition, and when `disableAllHooks` is on. A `SubagentStart` matcher
+counts only when it plainly lets every agent type through. Doctor looks for
+the hook's name in the command, and reads the user settings file only: it
+does not show that the command works, and entries in a project's own
+settings, a local settings file and managed settings are outside what it
+sees.
 
 `hooks/away-mode.test.sh` runs the hook against crafted input for each event
 in throwaway projects: no file, a file in force, a tracked file, a linked

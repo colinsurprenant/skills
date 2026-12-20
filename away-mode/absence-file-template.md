@@ -55,7 +55,9 @@ anything. Everything else stays as strict as when the human is present.
 [Say what happens to work that needs more than a go names, for example a
 branch that is not on the list. The default: it stays local, it is recorded
 as a return item with where it lives, and the queue moves on. If the `channel`
-block is declared, say whether a remote message may extend a go, and to what.]
+block is declared, a go may name an extension that a message from the human
+releases, for example one more named branch: write it into the go itself. A
+message adds nothing this file does not name.]
 
 ### Building ahead of an agreement
 

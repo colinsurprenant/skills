@@ -172,41 +172,36 @@ const AWAY_NEEDS = {
 };
 const EVERY_AGENT = new Set(['', '*', '.*', '^.*$', '(.*)']);
 
-// The handler fields that leave a command handler a guard. Any other field
-// (`if`, `async`, `asyncRewake`, `once`, or one this file does not know)
-// can keep it from running in time or at all, so a handler that has one is
-// not counted.
-const GUARD_FIELDS = new Set(['type', 'command', 'args', 'timeout', 'statusMessage', 'shell', 'onFailure']);
+// What this file knows about a handler's fields (hooks, handler fields). A
+// handler that runs in the background or only on a condition cannot guard,
+// and neither can one with a field this file does not know. `once` is
+// honored only in skill frontmatter, so it changes nothing here.
+const HANDLER_FIELDS = new Set(['type', 'command', 'args', 'timeout', 'statusMessage', 'shell', 'onFailure', 'once', 'async', 'asyncRewake', 'if']);
+const isHandler = (h) => h != null && typeof h === 'object' && typeof h.command === 'string';
+const waitsAndRuns = (h) => h.type === 'command' && h.async !== true && h.asyncRewake !== true && h.if == null
+  && Object.keys(h).every((k) => HANDLER_FIELDS.has(k));
 
-// A handler's command line as text: the command, then the argument list of
-// the exec form.
-function commandText(h) {
-  if (!h || typeof h.command !== 'string') return '';
-  const args = Array.isArray(h.args) ? h.args.filter((a) => typeof a === 'string') : [];
-  return [h.command, ...args].join(' ').replace(/["']/g, '');
-}
-
-// The hook named where a command goes: first on the line, or after a pipe or
-// a separator, with at most a shell or env in front, and not in its --where
-// mode. Like the PreCompact reader above this reads text: it tells an entry
-// that runs the hook from one that only mentions it, and proves nothing
-// about whether the command works.
+// Whether a handler's command line names the hook: its command, and the
+// argument list of the exec form. Like the PreCompact reader above, this
+// reads text. It tells an entry that names the hook from one that does not,
+// and says nothing about whether the command works.
 const AWAY_NAMED = /(^|[/\s])away-mode\.sh(\s|$)/;
-const AWAY_RUN = /(?:^|[|;&])\s*(?:(?:\S*\/)?(?:env|bash|sh|zsh)\s+)*(?:\S*\/)?away-mode\.sh(?!\S)(?!\s+--where)/;
+function namesAway(h) {
+  const args = Array.isArray(h.args) ? h.args.filter((a) => typeof a === 'string') : [];
+  return AWAY_NAMED.test([h.command, ...args].join(' ').replace(/["']/g, ''));
+}
 const awayGroups = (settings, event, test) => (settings.hooks && Array.isArray(settings.hooks[event]) ? settings.hooks[event] : [])
-  .filter((g) => g && Array.isArray(g.hooks) && g.hooks.some(test));
-const namesAway = (h) => AWAY_NAMED.test(commandText(h));
-const runsAway = (h) => h.type === 'command' && Object.keys(h).every((k) => GUARD_FIELDS.has(k)) && AWAY_RUN.test(commandText(h));
+  .filter((g) => g && Array.isArray(g.hooks) && g.hooks.some((h) => isHandler(h) && namesAway(h) && test(h)));
 
 function awayHooks(settings) {
   const present = [];
   const missing = [];
   const gaps = [];
   for (const [event, needs] of Object.entries(AWAY_NEEDS)) {
-    const groups = awayGroups(settings, event, runsAway);
+    const groups = awayGroups(settings, event, waitsAndRuns);
     if (!groups.length) {
-      if (awayGroups(settings, event, namesAway).length) {
-        gaps.push(`the ${event} entry names the hook, but not as a plain command handler that runs it`);
+      if (awayGroups(settings, event, () => true).length) {
+        gaps.push(`the ${event} entry names the hook in a handler that runs in the background, on a condition, or in a way this check does not know`);
       } else {
         missing.push(event);
       }
@@ -219,10 +214,10 @@ function awayHooks(settings) {
       else present.push(event);
     }
   }
-  // One switch turns hooks off whatever the entries say. A local settings
-  // file can turn them back on, and this file is the only one read here.
+  // One switch turns hooks off whatever the entries say. Which settings file
+  // wins is Claude Code's to decide, and this file is the only one read here.
   if (settings.disableAllHooks === true) {
-    gaps.unshift('disableAllHooks is on in this file, so hooks do not run unless a local settings file turns them back on');
+    gaps.unshift('disableAllHooks is on in this file, which turns hooks off unless a setting that takes precedence says otherwise');
   }
   return { present, missing, gaps };
 }

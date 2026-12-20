@@ -21,9 +21,11 @@
 # not count either. The check is made each time this script runs, and says
 # nothing about a file that is replaced afterwards.
 #
-# Every path exits 0. A problem is reported as one line on stdout, which
-# reaches the session at SessionStart only. Without jq the event is not known,
-# so the line then goes out at every event.
+# Every path exits 0. A file that does not count is reported as one line on
+# stdout, which reaches the session at SessionStart only. Without jq the
+# event is not known, so the line then goes out at every event. A project
+# whose path holds a tab or a line break is not supported: the events stay
+# silent there, and --where says why.
 #
 #   away-mode.sh --where [dir]
 #
@@ -37,6 +39,7 @@ RETURN_NAME="away-mode-return.md"
 
 # One line stays one line: a path can hold a line break.
 ctl=$'\n\r\t'
+nl=$'\n'
 flat() { printf '%s' "${1//[$ctl]/ }"; }
 
 # Git is asked whether it tracks the file, so nothing inherited from the
@@ -70,6 +73,14 @@ under_dotgit() {
   done
 }
 
+# physical <dir>: sets phys to the directory's physical path, and fails when
+# it cannot be entered. The "x" keeps a line break at the end of a name from
+# going with the one a command substitution drops.
+physical() {
+  phys="$(CDPATH='' cd -P -- "$1" 2>/dev/null && pwd -P && printf x)" || { phys=""; return 1; }
+  phys="${phys%x}"; phys="${phys%$nl}"
+}
+
 # locate <dir>: sets root (where .local lives), in_git (1 when git answered
 # for it) and git_unsure (1 when this looks like a git project and git did
 # not answer). Where the repository's git directory is the main checkout's
@@ -79,27 +90,56 @@ under_dotgit() {
 # checkout from a worktree: there the worktree's own top level is the root.
 locate() {
   local start top common cand
-  # Looked at before anything is normalized: a command substitution drops a
-  # trailing line break, and the folder then named is another one.
+  if physical "$1"; then start="$phys"; else start="$1"; fi
+  # A path with a tab or a line break cannot be printed whole, so nothing is
+  # looked for under one, as given or once its links are followed.
   path_bad=0
-  case "$1" in *[$ctl]*) path_bad=1 ;; esac
-  start="$(CDPATH='' cd -P -- "$1" 2>/dev/null && pwd -P)" || start="$1"
+  case "$1$start" in *[$ctl]*) path_bad=1 ;; esac
   root="$start"; in_git=0; git_unsure=0
-  if command -v git >/dev/null 2>&1 && top="$(git -C "$start" rev-parse --show-toplevel 2>/dev/null)" && [ -n "$top" ]; then
+  if [ "$path_bad" = 1 ]; then
+    :
+  elif command -v git >/dev/null 2>&1 && top="$(git -C "$start" rev-parse --show-toplevel 2>/dev/null)" && [ -n "$top" ]; then
     in_git=1; root="$top"
     # Asked from the top level, the answer is ".git" or an absolute path.
     common="$(git -C "$top" rev-parse --git-common-dir 2>/dev/null)"
     case "$common" in /*) ;; *) common="$top/$common" ;; esac
-    common="$(CDPATH='' cd -P -- "$common" 2>/dev/null && pwd -P)"
-    if [ -n "$common" ] && [ "$(basename "$common")" = .git ]; then
-      cand="$(dirname "$common")"
-      [ "$(git -C "$cand" rev-parse --show-toplevel 2>/dev/null)" = "$cand" ] && root="$cand"
+    if physical "$common" && [ "$(basename "$phys")" = .git ]; then
+      case "$phys" in
+        *[$ctl]*) ;;
+        *) cand="$(dirname "$phys")"
+           [ "$(git -C "$cand" rev-parse --show-toplevel 2>/dev/null)" = "$cand" ] && root="$cand" ;;
+      esac
     fi
   elif under_dotgit "$start"; then
     git_unsure=1
   fi
   local_dir="$root/.local"
   file="$local_dir/$FILE_NAME"
+}
+
+# folder_problem: what keeps any file in the .local folder from counting.
+# Sets dir_code to "" when nothing does, and dir_why to the words for it.
+folder_problem() {
+  dir_code=""; dir_why=""
+  if [ -L "$local_dir" ]; then
+    dir_code=link; dir_why="it is a symbolic link"
+  elif [ -e "$local_dir" ] && [ ! -d "$local_dir" ]; then
+    dir_code=notdir; dir_why="it is not a folder"
+  elif [ "$git_unsure" = 1 ]; then
+    dir_code=unsure; dir_why="this is a git project and git could not be asked about it"
+  elif [ ! -d "$local_dir" ]; then
+    :
+  elif [ "$in_git" = 1 ]; then
+    # A folder that is a repository of its own (a submodule, a nested clone)
+    # keeps its files out of this checkout's index, tracked or not.
+    if [ "$(git -C "$local_dir" rev-parse --show-toplevel 2>/dev/null)" != "$root" ]; then
+      dir_code=foreign; dir_why="it is not part of the project's own checkout (a submodule or a nested repository)"
+    fi
+  elif [ -e "$local_dir/.git" ] || [ -L "$local_dir/.git" ] || git -C "$local_dir" rev-parse --show-toplevel >/dev/null 2>&1; then
+    # Outside git nothing says where a file came from, except a folder that
+    # is itself a clone: its files came with it.
+    dir_code=clone; dir_why="it is a git repository of its own"
+  fi
 }
 
 # judge <file name>: whether that file in the .local folder counts. Sets state
@@ -113,19 +153,17 @@ judge() {
   case "$path" in
     *[$ctl]*) why="its path holds a tab or a line break"; return 0 ;;
   esac
-  if [ -L "$local_dir" ]; then
-    why="its folder is a symbolic link"
-  elif [ -L "$path" ] || [ ! -f "$path" ]; then
+  folder_problem
+  case "$dir_code" in
+    link)    why="its folder is a symbolic link"; return 0 ;;
+    foreign) why="its folder is not part of the project's own checkout (a submodule or a nested repository)"; return 0 ;;
+    clone)   why="its folder is a git repository of its own, so the file may have come with a clone"; return 0 ;;
+  esac
+  if [ -L "$path" ] || [ ! -f "$path" ]; then
     why="it is not a regular file"
-  elif [ "$git_unsure" = 1 ]; then
+  elif [ "$dir_code" = unsure ]; then
     why="this is a git project and git could not be asked whether it tracks the file"
   elif [ "$in_git" = 1 ]; then
-    # A .local folder that is a repository of its own (a submodule, a nested
-    # clone) keeps its files out of this checkout's index, tracked or not.
-    if [ "$(git -C "$local_dir" rev-parse --show-toplevel 2>/dev/null)" != "$root" ]; then
-      why="its folder is not part of the project's own checkout (a submodule or a nested repository)"
-      return 0
-    fi
     # Matched without regard to case: on a file system that ignores case, a
     # tracked .LOCAL/Away-Mode.md is this same file.
     git -C "$root" ls-files --error-unmatch -- ":(icase).local/$name" >/dev/null 2>&1; rc=$?
@@ -154,16 +192,7 @@ if [ "${1:-}" = "--where" ]; then
   fi
   # What would keep any file in the folder from counting, known before one
   # is written there.
-  dir_why=""
-  if [ -L "$local_dir" ]; then
-    dir_why="it is a symbolic link"
-  elif [ -e "$local_dir" ] && [ ! -d "$local_dir" ]; then
-    dir_why="it is not a folder"
-  elif [ "$git_unsure" = 1 ]; then
-    dir_why="this is a git project and git could not be asked about it"
-  elif [ -d "$local_dir" ] && [ "$in_git" = 1 ] && [ "$(git -C "$local_dir" rev-parse --show-toplevel 2>/dev/null)" != "$root" ]; then
-    dir_why="it is not part of the project's own checkout (a submodule or a nested repository)"
-  fi
+  folder_problem
   printf 'state\t%s\n' "$state"
   printf 'reason\t%s\n' "$why"
   printf 'dir\t%s\n' "$(flat "$local_dir")"
@@ -240,6 +269,10 @@ line_bytes=$(grep -m1 -E '^Blocks:' "$file" 2>/dev/null | wc -c)
 [ "$((line_bytes))" -gt 65536 ] && cut_short=1
 declared="$(grep -m1 -E '^Blocks:' "$file" 2>/dev/null | head -c 65536 | sed 's/^Blocks://' | tr ',\r\t' '   ')"
 read -r -a names <<< "$declared"
+# The last name of a line that was cut may be the start of a longer one.
+if [ "$cut_short" = 1 ] && [ "${#names[@]}" -gt 0 ]; then
+  unset "names[$(( ${#names[@]} - 1 ))]"
+fi
 for name in ${names[@]+"${names[@]}"}; do
   case "$name" in
     line)    want_line=1 ;;
@@ -314,7 +347,7 @@ case "$event" in
           permissionDecisionReason: (
             "Away mode is on: nobody is at the terminal to answer, so the away-mode hook refuses this call (rule 1). "
             + (if $agent == "true" then
-                "You are a sub-agent. If your work order does not settle the choice, it can be undone and it stays inside the files you were given, take the option you would recommend and name it in your report. Otherwise do not make it: finish what does not depend on it, and report the choice with the options and your recommendation to the session that dispatched you, which keeps the record. The thing to report is the choice behind the question, not this refusal. "
+                "You are a sub-agent, and your work order is your limit. Do not make a choice it does not settle: finish what does not depend on it, and report the choice with the options and your recommendation to the session that dispatched you, which keeps the record. The one exception is a detail of the work itself that can be undone, stays inside the files you were given and is nowhere near the risk line: take the option you would recommend and name it in your report. The thing to report is the choice behind the question, not this refusal. "
               else
                 "Rule 2: if the choice can be undone and sits inside a standing go, take the option you would have recommended and record it, starting with AWAY DEFAULT. "
                 + "Rule 3: otherwise do not do it and do not wait for it. Record a return item starting with FOR THE RETURN, move the work that depends on it to the end of your queue and carry on. "

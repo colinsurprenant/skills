@@ -149,6 +149,14 @@ absence "$tmp/on" "$huge ledger"
 run "$tmp/on" "$START"
 has "a line past 65,536 bytes: the cut is reported" "only that much was read, so a block named after that was NOT loaded"
 lacks "and the block named after the cut is not claimed" 'Block `ledger`'
+# The cut falls right after "ledger" in "ledger-extra": the name that was cut
+# is dropped, not read as the block it starts like.
+pad="$(head -c 65521 /dev/zero | tr '\0' 'p')"
+absence "$tmp/on" "$pad ledger-extra and more"
+run "$tmp/on" "$START"
+has "a name cut in two: the cut is reported" "only that much was read"
+lacks "and its first half is not taken for a block" 'Block `ledger`'
+lacks "nor for where the record is" "Record: the Director log"
 absence "$tmp/on" "* ../../etc/passwd"
 : > "$tmp/on/marker-file"
 run "$tmp/on" "$START"
@@ -163,7 +171,7 @@ is "one JSON object" "$(json 'type')" object
 is "for this event" "$(json '.hookSpecificOutput.hookEventName')" SubagentStart
 out="$(json '.hookSpecificOutput.additionalContext')"
 has "rule 1 for a sub-agent" "1. Never stop on a choice."
-has "rule 3 for a sub-agent" "3. A choice your work order does not settle"
+has "rule 3 for a sub-agent" "3. Your work order is your limit."
 has "rule 4 for a sub-agent" "4. A refused tool call"
 has "the absence file's path" "Absence file: $tmp/on/.local/away-mode.md"
 
@@ -256,6 +264,15 @@ printf 'Blocks: none\n' > "$tmp/nested/.local/away-mode.md"
 run "$tmp/nested" "$START"
 has "a nested repository the project does not record" "does NOT count, because its folder is not part of the project's own checkout"
 
+echo "=== outside git, a .local folder that is a clone does not count ==="
+mkdir -p "$tmp/plainclone"
+repo "$tmp/plainclone/.local" || exit 1
+printf 'Blocks: none\n' > "$tmp/plainclone/.local/away-mode.md"
+git -C "$tmp/plainclone/.local" add away-mode.md
+run "$tmp/plainclone" "$START"
+has "its tracked file" "does NOT count, because its folder is a git repository of its own"
+silent "its tracked file: no deny" "$tmp/plainclone" "$ASK"
+
 echo "=== a file reached through a link does not count ==="
 repo "$tmp/linkdir" || exit 1
 mkdir -p "$tmp/linkdir/docs"
@@ -306,6 +323,13 @@ mkdir -p "$trail" "$tmp/trail"
 absence "$trail"
 is "a name that ends in a line break is refused too" "$("$H" --where "$trail" | awk -F'\t' '$1 == "state" { print $2 }')" refused
 silent "and its file switches nothing on" "$trail" "$START"
+# The same name reached through a link: the path given is clean, and what it
+# leads to is not. The sibling without the line break has a file in force.
+absence "$tmp/trail"
+ln -s "$trail" "$tmp/alias"
+is "a link to such a name is refused" "$("$H" --where "$tmp/alias" | awk -F'\t' '$1 == "state" { print $2 }')" refused
+silent "and the sibling's file is not picked up through it" "$tmp/alias" "$START"
+silent "nor does it deny anything" "$tmp/alias" "$ASK"
 
 echo "=== where the file is looked for ==="
 mkdir -p "$tmp/on/deep/er"
@@ -393,6 +417,7 @@ is "a linked ready file is not ready" "$(where "$tmp/preplink" ready)" 0
 is "a folder that would do: no problem named" "$(where "$tmp/prep" dir_problem)" ""
 is "a linked folder is named as a problem" "$(where "$tmp/linkdir" dir_problem)" "it is a symbolic link"
 is "so is a folder that is a repository of its own" "$(where "$tmp/nested" dir_problem)" "it is not part of the project's own checkout (a submodule or a nested repository)"
+is "and a folder that is a clone, outside git" "$(where "$tmp/plainclone" dir_problem)" "it is a git repository of its own"
 is "no directory given: the current one" "$(cd "$tmp/plain" && "$H" --where | awk -F'\t' '$1 == "state" { print $2 }')" on
 
 echo "=== the settings entries bin/doctor reports ==="
@@ -424,7 +449,7 @@ if command -v node >/dev/null 2>&1 && [ -r "$CP" ]; then
   cfg "{\"hooks\":{$FOUR}}"
   is "a sub-agent matcher that lets every type through counts" "$(fact away_hooks)" "SessionStart, SubagentStart, PreToolUse, Stop"
   cfg "{\"disableAllHooks\":true,\"hooks\":{$FOUR}}"
-  is "with every hook switched off, the switch is a gap" "$(fact away_gaps)" "disableAllHooks is on in this file, so hooks do not run unless a local settings file turns them back on"
+  is "with every hook switched off, the switch is a gap" "$(fact away_gaps)" "disableAllHooks is on in this file, which turns hooks off unless a setting that takes precedence says otherwise"
   A='"hooks":[{"type":"command","async":true,"command":"/Users/you/.claude/hooks/away-mode.sh"}]'
   I='"hooks":[{"type":"command","if":"Bash","command":"/Users/you/.claude/hooks/away-mode.sh"}]'
   N='"hooks":[{"command":"/Users/you/.claude/hooks/away-mode.sh"}]'
@@ -432,21 +457,26 @@ if command -v node >/dev/null 2>&1 && [ -r "$CP" ]; then
   is "an async handler, one with a condition, one with no type: none guards" "$(fact away_hooks)" ""
   is "each is a gap, not a missing entry" "$(fact away_missing)" "SubagentStart"
   case "$(fact away_gaps)" in
-    *"the SessionStart entry names the hook, but not as"*"the PreToolUse entry names the hook"*"the Stop entry names the hook"*) pass "and each is named" ;;
+    *"the SessionStart entry names the hook in a handler"*"the PreToolUse entry names the hook"*"the Stop entry names the hook"*) pass "and each is named" ;;
     *) flunk "and each is named" "($(fact away_gaps))" ;;
   esac
   P=/Users/you/.claude/hooks/away-mode.sh
   stop() { cfg "{\"hooks\":{\"Stop\":[{\"hooks\":[$1]}]}}"; }
   stop "{\"type\":\"command\",\"asyncRewake\":true,\"command\":\"$P\"}"
   is "a handler that runs in the background does not guard" "$(fact away_hooks)" ""
-  stop "{\"type\":\"command\",\"once\":true,\"command\":\"$P\"}"
-  is "nor one with a field this check does not know to be harmless" "$(fact away_hooks)" ""
+  stop "{\"type\":\"command\",\"someNewField\":1,\"command\":\"$P\"}"
+  is "nor one with a field this check does not know" "$(fact away_hooks)" ""
+  stop "{\"type\":\"command\",\"once\":true,\"async\":false,\"asyncRewake\":false,\"command\":\"$P\"}"
+  is "once, and the background fields set to false, change nothing" "$(fact away_hooks)" "Stop"
   stop "{\"type\":\"command\",\"timeout\":30,\"statusMessage\":\"x\",\"command\":\"$P\"}"
   is "a timeout and a status message leave it a guard" "$(fact away_hooks)" "Stop"
-  stop "{\"type\":\"command\",\"command\":\"echo $P\"}"
-  is "a command that only mentions the hook does not run it" "$(fact away_hooks)" ""
-  stop "{\"type\":\"command\",\"command\":\"$P --where\"}"
-  is "nor does the hook in its --where mode" "$(fact away_hooks)" ""
+  stop "{\"type\":\"command\",\"command\":\"\\\"/Users/Some One/.claude/hooks/away-mode.sh\\\"\"}"
+  is "a quoted path with a space in it names the hook" "$(fact away_hooks)" "Stop"
+  stop "{\"type\":\"command\",\"command\":\"/bin/bash\",\"args\":[\"-c\",\"$P\"]}"
+  is "so does the exec form through bash -c" "$(fact away_hooks)" "Stop"
+  cfg '{"hooks":{"Stop":[{"hooks":[null, 7, {"type":"command"}]}],"PreCompact":[{"hooks":[null]}]}}'
+  is "handlers that are not handlers do not stop the reader" "$(fact away_missing)" "SessionStart, SubagentStart, PreToolUse, Stop"
+  is "and the other facts still come out" "$(fact precompact_hook)" 0
   stop "{\"type\":\"command\",\"command\":\"tee -a /x/in | $P | tee -a /x/out\"}"
   is "the hook in a pipe counts" "$(fact away_hooks)" "Stop"
   stop "{\"type\":\"command\",\"command\":\"/bin/bash\",\"args\":[\"$P\"]}"
