@@ -386,8 +386,10 @@ The parts:
 - **The absence file**, `.local/away-mode.md` at the root of a project's main
   checkout, is the switch. Away mode is on for that project while the file
   exists. It holds the risk line, the standing goes, the queue and the
-  cadence for one absence. A worktree of the project sees the same file.
-  Outside git the folder is the directory the session started in.
+  cadence for one absence. In the usual git layout a worktree of the project
+  sees the same file; a worktree of a bare repository, of a submodule or of
+  a repository with a separate git directory has its own. Outside git the
+  folder is under the directory the session started in.
 - **The hook**, `hooks/away-mode.sh`, prints the rules into a session while
   the file exists, and prints nothing otherwise, so the feature costs no
   context while it is off.
@@ -395,10 +397,12 @@ The parts:
   it on, the heartbeat, the return, turn it off. Start with "prepare an
   absence" in a session of the project.
 
-`bin/install` links the skill and the hook. The hook does nothing until
-`~/.claude/settings.json` names it under four events. Add these inside the
-`hooks` object, beside `PreCompact` if you have it, with your home directory
-spelled out and the path in quotes of its own:
+`bin/install` links the skill and the hook. The hook runs only for the
+events a settings file registers it under, and the feature needs all four.
+Put them in `~/.claude/settings.json`, so that every project has them:
+inside the `hooks` object, beside `PreCompact` if you have it, with your
+home directory spelled out and the path in quotes of its own. A project's own
+`.claude/settings.json` takes the same entries for that project alone.
 
     "SessionStart": [
       {
@@ -449,11 +453,14 @@ should have them. What each entry does while an absence file is in force:
   `/clear` and after a compaction. Leave its matcher out: a matcher that
   names only some of those leaves a session without its rules after the
   others.
-- `SubagentStart` gives a sub-agent the three rules that bind it.
+- `SubagentStart` gives a sub-agent the three rules that bind it. Claude
+  Code's built-in `web-fetch` sub-agent runs only the hooks of managed
+  settings, so it does not get them.
 - `PreToolUse` refuses the question tool and plan mode, with a reason that
   tells the session to take a recorded default or to park the choice.
 - `Stop` blocks a turn from ending, once, when the session has no scheduled
-  task and no background task to bring it back.
+  task and no background task to bring it back. It reads that from two lists
+  Claude Code sends, and does not block when they are missing.
 
 The hook needs `jq`. Without it, it loads no rules and guards nothing, and
 says so in the session.
@@ -467,11 +474,21 @@ project with no absence file each one looks for the file and exits.
 
 The absence file carries the standing goes, so the hook treats it as an
 authority document. It counts only when it is a regular file, in a `.local`
-folder that is a real folder, and git does not track it. A file that comes
-with a clone, a pull or a checkout switches nothing on: the session gets one
-line saying the file does not count, and why. The same happens when the
-project is a git project and git cannot be asked. Outside git nothing can
-tell where a file came from, so there a file counts as it is.
+folder that is a real folder of the project's own checkout (not a link, a
+submodule or a nested repository), and git does not track it. A file that
+comes with a clone, a pull or a checkout switches nothing on: the session
+gets one line saying the file does not count, and why. The same happens when
+the project is a git project and git cannot be asked. Outside git nothing can
+tell where a file came from, so there a file counts as it is. The file being
+prepared and the return list are held to the same test, before the skill
+renames the one or reads the other back.
+
+The check is made each time the hook runs. Git replaces an ignored file
+without asking when a checkout brings a tracked file of the same name, so a
+branch that tracks `.local/away-mode.md` can replace an absence file in
+force. The hook stops counting it from its next run, and a session's
+heartbeat asks the hook before it does anything else. What a session read in
+between is not covered.
 
 The skill's prepare step adds `.local/` to the project's `.git/info/exclude`
 when git does not already ignore it.
@@ -481,17 +498,20 @@ when git does not already ignore it.
 The hook covers the question tool and plan mode. It does not cover a
 permission prompt, and nobody answers one during an absence. In the
 `default`, `acceptEdits` and `plan` modes a prompt waits. In `auto` mode,
-Claude Code goes back to prompting after three blocked actions in a row: the
-first of those prompts times out after two minutes and the session carries
-on, but the next one in the same run waits for an answer.
+Claude Code goes back to prompting after three blocked actions in a row, or
+twenty in a session. After three in a row the first prompt times out after
+two minutes and the session carries on, but the next one in the same run
+waits for an answer.
 
 `permissions.denyInsteadOfPrompting` is the setting for this. Set to `true`
 in the user settings file, or in a settings file passed with `--settings`
 when the session is launched, it makes Claude Code refuse a call that would
 prompt, and the session parks it under its rule 4. It needs Claude Code
 2.1.319 or later, and a project's own settings cannot set it. With it on,
-Claude Code also leaves the question tool and the plan tools out, so the
-`PreToolUse` entry has nothing left to refuse. I read this in the docs for
+Claude Code also leaves out the question tool, and the plan tools except
+for a teammate in an agent team, so the `PreToolUse` entry has little left
+to refuse. In `auto` mode a turn then ends after twenty refused calls in a
+row, and the heartbeat brings the session back. I read this in the docs for
 Claude Code 2.1.353 (Permission modes, "When auto mode falls back", and the
 settings reference). The skill's prepare step reports the setting and
 recommends it for the absence.
@@ -500,13 +520,18 @@ recommends it for the absence.
 
 `bin/doctor` has an "Away mode" section: the two links, `jq`, which of the
 four entries the user settings file holds, the permission setting above, and
-whether away mode is on for the project it is run from. An entry whose
-matcher leaves out part of what the hook is there for is reported as a gap.
+whether away mode is on for the project it is run from. An entry is reported
+as a gap when its matcher leaves out part of what the hook is there for, or
+when its handler is `async` or carries an `if` condition, and so is
+`disableAllHooks`. Doctor reads the user settings file only: entries in a
+project's own settings, and a managed setting that turns user hooks off, are
+outside what it sees.
 
 `hooks/away-mode.test.sh` runs the hook against crafted input for each event
 in throwaway projects: no file, a file in force, a tracked file, a linked
-one, a project where git cannot answer, missing task lists, and the size of
-the printed block against the 10,000 characters Claude Code allows a hook.
+one, a `.local` folder that is a submodule, a project where git cannot
+answer, missing task lists, and the size of the printed block against the
+10,000 characters Claude Code allows a hook.
 
 Not documented by Claude Code, so the rules cover both outcomes: what a
 compaction and a `/clear` do to a session's scheduled tasks. The rules tell a
@@ -521,7 +546,7 @@ did not, so the line did not print. Each of these is one run on one version.
 
 One rough edge: a headless `claude -p` run started inside a project that is
 away gets the rules too, and its turn end is blocked once like any other,
-which costs that run one extra turn.
+which usually costs that run one extra turn.
 
 ### Not in this version
 

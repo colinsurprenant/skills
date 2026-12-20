@@ -119,8 +119,28 @@ has "one block declared: that one" 'Block `ledger`'
 lacks "one block declared: not the others" 'Block `line`'
 absence "$tmp/on" "channel,bogus"
 run "$tmp/on" "$START"
-has "an unknown block is named" 'also names `bogus`'
+has "an unknown block is named" 'also names 1 thing(s) this feature does not ship, starting with: `bogus`.'
 has "and the known one beside it still loads" 'Block `channel`'
+absence "$tmp/on" "ledger, one, two, three, four, five"
+run "$tmp/on" "$START"
+has "several unknown blocks are counted" 'also names 5 thing(s) this feature does not ship, starting with: `one` `two` `three`.'
+lacks "and only the first three are shown" '`four`'
+# A line of some 12,000 characters. Only its start is read, so the block
+# stays small, and the hook answers at once: the first version of this
+# script took over a minute here on bash 3.2.
+many=""; i=0; while [ "$i" -lt 400 ]; do many="$many, unknown-block-name-number-$i"; i=$((i+1)); done
+absence "$tmp/on" "line, channel, ledger$many"
+before=$(date +%s)
+run "$tmp/on" "$START"
+took=$(( $(date +%s) - before ))
+if [ "$took" -le 5 ]; then pass "a very long Blocks line is answered at once (${took}s)"
+else flunk "a very long Blocks line is answered at once (${took}s)"; fi
+has "its unknown names are counted, not listed" "thing(s) this feature does not ship"
+lacks "and only the first few are shown" "unknown-block-name-number-3"
+chars="$(printf '%s' "$out" | wc -m | tr -d ' ')"
+if [ "$chars" -lt 10000 ]; then pass "and the block stays under 10,000 characters ($chars)"
+else flunk "and the block stays under 10,000 characters ($chars)"; fi
+has "with the rules still whole" "bound by rules 1, 3 and 4"
 absence "$tmp/on" "* ../../etc/passwd"
 : > "$tmp/on/marker-file"
 run "$tmp/on" "$START"
@@ -153,6 +173,11 @@ silent "another tool is left alone" "$tmp/on" "$(ev PreToolUse ',"tool_name":"Ba
 silent "a tool input that quotes the field is not the field" "$tmp/on" \
   "$(ev PreToolUse ',"tool_name":"Bash","tool_input":{"command":"echo \"tool_name\":\"AskUserQuestion\""}')"
 silent "no tool name" "$tmp/on" "$(ev PreToolUse)"
+run "$tmp/on" "$(ev PreToolUse ',"agent_id":"a1","agent_type":"teammate","tool_name":"ExitPlanMode","tool_input":{}')"
+is "inside a sub-agent: denied as well" "$(json '.hookSpecificOutput.permissionDecision')" deny
+out="$(json '.hookSpecificOutput.permissionDecisionReason')"
+has "and told to report, as its own rules say" "You are a sub-agent"
+lacks "not to write the record" "AWAY DEFAULT"
 
 echo "=== in force: a turn end with no wake is blocked once ==="
 run "$tmp/on" "$STOP_BARE"
@@ -197,6 +222,30 @@ run "$tmp/case" "$START"
 has "tracked under another case" "does NOT count, because git tracks it"
 silent "tracked under another case: no deny" "$tmp/case" "$ASK"
 
+# Git variables left in the environment must not point the check elsewhere.
+: > "$tmp/empty-index"
+out="$(printf '%s' "$START" | GIT_INDEX_FILE="$tmp/empty-index" CLAUDE_PROJECT_DIR="$tmp/tracked" "$H" 2>/dev/null)"
+has "another index named in the environment changes nothing" "does NOT count, because git tracks it"
+out="$(printf '%s' "$START" | GIT_DIR="$tmp/off/.git" GIT_WORK_TREE="$tmp/off" CLAUDE_PROJECT_DIR="$tmp/tracked" "$H" 2>/dev/null)"
+has "nor does another repository named there" "does NOT count, because git tracks it"
+
+echo "=== a .local folder that is a repository of its own does not count ==="
+# What a submodule at .local looks like after a recursive clone: the outer
+# index holds the folder as one entry, and the file is tracked inside it.
+repo "$tmp/submodule" || exit 1
+repo "$tmp/submodule/.local" || exit 1
+printf 'Blocks: none\n' > "$tmp/submodule/.local/away-mode.md"
+git -C "$tmp/submodule/.local" add away-mode.md
+git -C "$tmp/submodule" add .local 2>/dev/null
+run "$tmp/submodule" "$START"
+has "a submodule's tracked file" "does NOT count, because its folder is not part of the project's own checkout"
+silent "a submodule's tracked file: no deny" "$tmp/submodule" "$ASK"
+repo "$tmp/nested" || exit 1
+repo "$tmp/nested/.local" || exit 1
+printf 'Blocks: none\n' > "$tmp/nested/.local/away-mode.md"
+run "$tmp/nested" "$START"
+has "a nested repository the project does not record" "does NOT count, because its folder is not part of the project's own checkout"
+
 echo "=== a file reached through a link does not count ==="
 repo "$tmp/linkdir" || exit 1
 mkdir -p "$tmp/linkdir/docs"
@@ -226,6 +275,21 @@ cp "$tmp/broken/.local/away-mode.md" "$tmp/broken/sub/.local/away-mode.md"
 run "$tmp/broken/sub" "$START"
 has "and from a folder under it" "does NOT count"
 silent "no deny there" "$tmp/broken" "$ASK"
+mkdir -p "$tmp/dangling"
+ln -s "$tmp/no-such-git-dir" "$tmp/dangling/.git"
+absence "$tmp/dangling"
+run "$tmp/dangling" "$START"
+has "a .git link that leads nowhere: refused" "does NOT count, because this is a git project and git could not be asked"
+
+echo "=== a path this feature cannot print whole ==="
+tabbed="$tmp/ta"$'\t'"b"
+mkdir -p "$tabbed"
+is "--where refuses it before any file exists" "$("$H" --where "$tabbed" | awk -F'\t' '$1 == "state" { print $2 }')" refused
+silent "no file there: nothing printed" "$tabbed" "$START"
+absence "$tabbed"
+run "$tabbed" "$START"
+has "a file there does not count" "does NOT count, because its path holds a tab or a line break"
+silent "and denies nothing" "$tabbed" "$ASK"
 
 echo "=== where the file is looked for ==="
 mkdir -p "$tmp/on/deep/er"
@@ -290,6 +354,25 @@ is "nothing being prepared" "$(where "$tmp/on" ready)" 0
 is "tracked" "$(where "$tmp/tracked" state)" refused
 is "tracked: why" "$(where "$tmp/tracked" reason)" "git tracks it, and a tracked file can arrive with a clone or a pull"
 is "the return list" "$(where "$tmp/plain" return_list)" "$tmp/plain/.local/away-mode-return.md"
+# The file being prepared and the return list are judged like the absence
+# file: a tracked or linked one must not be renamed into force or read back.
+repo "$tmp/prep" || exit 1
+mkdir -p "$tmp/prep/.local"
+printf 'Status: BEING PREPARED\n' > "$tmp/prep/.local/away-mode.ready.md"
+is "a ready file that counts" "$(where "$tmp/prep" ready)" 1
+is "no return list yet" "$(where "$tmp/prep" return_list_state)" none
+printf 'AWAY DEFAULT ...\n' > "$tmp/prep/.local/away-mode-return.md"
+is "a return list that counts" "$(where "$tmp/prep" return_list_state)" ok
+git -C "$tmp/prep" add -f .local/away-mode.ready.md .local/away-mode-return.md
+is "a tracked ready file is not ready" "$(where "$tmp/prep" ready)" 0
+is "and says why" "$(where "$tmp/prep" ready_reason)" "git tracks it, and a tracked file can arrive with a clone or a pull"
+is "a tracked return list is refused" "$(where "$tmp/prep" return_list_state)" refused
+is "and says why" "$(where "$tmp/prep" return_list_reason)" "git tracks it, and a tracked file can arrive with a clone or a pull"
+is "neither changes the absence file's own state" "$(where "$tmp/prep" state)" off
+mkdir -p "$tmp/preplink/.local"
+printf 'x\n' > "$tmp/preplink/elsewhere.md"
+ln -s ../elsewhere.md "$tmp/preplink/.local/away-mode.ready.md"
+is "a linked ready file is not ready" "$(where "$tmp/preplink" ready)" 0
 is "no directory given: the current one" "$(cd "$tmp/plain" && "$H" --where | awk -F'\t' '$1 == "state" { print $2 }')" on
 
 echo "=== the settings entries bin/doctor reports ==="
@@ -315,8 +398,24 @@ if command -v node >/dev/null 2>&1 && [ -r "$CP" ]; then
   is "an entry that is not there is missing" "$(fact away_missing)" "SubagentStart"
   cfg "{\"hooks\":{\"SubagentStart\":[{\"matcher\":\"Explore\",$E}],\"PreToolUse\":[{\"matcher\":\"^(AskUserQuestion|E.*PlanMode)\$\",$E}],\"Stop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"/x/not-away-mode.sh\"}]}]}}"
   is "a regular expression that covers the three tools" "$(fact away_hooks)" "PreToolUse"
-  is "a matcher on the sub-agent entry is a gap" "$(fact away_gaps)" "the SubagentStart entry has a matcher, so only some sub-agents get the rules"
+  is "a sub-agent matcher that names one agent type is a gap" "$(fact away_gaps)" "the SubagentStart matcher leaves some sub-agents without the rules"
   is "another file with a longer name is not the hook" "$(fact away_missing)" "SessionStart, Stop"
+  FOUR="\"SessionStart\":[{$E}],\"SubagentStart\":[{\"matcher\":\".*\",$E}],\"PreToolUse\":[{\"matcher\":\"AskUserQuestion|EnterPlanMode|ExitPlanMode\",$E}],\"Stop\":[{$E}]"
+  cfg "{\"hooks\":{$FOUR}}"
+  is "a sub-agent matcher that lets every type through counts" "$(fact away_hooks)" "SessionStart, SubagentStart, PreToolUse, Stop"
+  cfg "{\"disableAllHooks\":true,\"hooks\":{$FOUR}}"
+  is "with every hook switched off, none is in place" "$(fact away_hooks)" ""
+  is "and the switch is named" "$(fact away_gaps)" "disableAllHooks is on, so no hook runs"
+  A='"hooks":[{"type":"command","async":true,"command":"/Users/you/.claude/hooks/away-mode.sh"}]'
+  I='"hooks":[{"type":"command","if":"Bash","command":"/Users/you/.claude/hooks/away-mode.sh"}]'
+  N='"hooks":[{"command":"/Users/you/.claude/hooks/away-mode.sh"}]'
+  cfg "{\"hooks\":{\"SessionStart\":[{$N}],\"PreToolUse\":[{\"matcher\":\"AskUserQuestion|EnterPlanMode|ExitPlanMode\",$I}],\"Stop\":[{$A}]}}"
+  is "an async handler, one with a condition, one with no type: none guards" "$(fact away_hooks)" ""
+  is "each is a gap, not a missing entry" "$(fact away_missing)" "SubagentStart"
+  case "$(fact away_gaps)" in
+    *"the SessionStart handler is async"*"the PreToolUse handler is async"*"the Stop handler is async"*) pass "and each is named" ;;
+    *) flunk "and each is named" "($(fact away_gaps))" ;;
+  esac
 else
   echo "(skipped: needs node and trim/compact-point.js beside the hooks folder)"
 fi

@@ -130,11 +130,11 @@ function pointFor(window, pct) {
 // word ending in the hook's file name. It reads the command as text, not as
 // shell: enough to tell a registered hook from none, from one under another
 // event, or from a file with a longer name.
-function hookGroups(settings, event, file) {
+function hookGroups(settings, event, file, usable = (h) => h.type == null || h.type === 'command') {
   const groups = settings.hooks && Array.isArray(settings.hooks[event]) ? settings.hooks[event] : [];
   const word = new RegExp(`(^|[/\\s])${file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s|$)`);
   return groups.filter((g) => g && Array.isArray(g.hooks) && g.hooks.some((h) => h
-    && (h.type == null || h.type === 'command')
+    && usable(h)
     && typeof h.command === 'string'
     && word.test(h.command.replace(/["']/g, ''))));
 }
@@ -162,29 +162,41 @@ function matcherCovers(matcher, value) {
 // entry counts when its matcher lets through everything the hook is there
 // for: every way a session starts, and the three tools it denies. Stop takes
 // no matcher. A matcher on SubagentStart limits which sub-agents get the
-// rules, so any matcher there is reported.
+// rules: it is tried on a few agent types, one of them made up, and reported
+// when it leaves any out.
 const AWAY_NEEDS = {
   SessionStart: ['startup', 'resume', 'clear', 'compact', 'fork'],
-  SubagentStart: null,
+  SubagentStart: ['general-purpose', 'Explore', 'Plan', 'some-agent-of-yours'],
   PreToolUse: ['AskUserQuestion', 'EnterPlanMode', 'ExitPlanMode'],
   Stop: [],
 };
+// A handler the hook can act through: a command that Claude Code waits for
+// and runs every time. The docs (hooks) say an async handler's decisions
+// have no effect and an `if` condition filters when a handler runs.
+const awayHandler = (h) => h.type === 'command' && h.async !== true && h.if == null;
 function awayHooks(settings) {
   const present = [];
   const missing = [];
   const gaps = [];
   for (const [event, needs] of Object.entries(AWAY_NEEDS)) {
-    const groups = hookGroups(settings, event, 'away-mode.sh');
+    const groups = hookGroups(settings, event, 'away-mode.sh', awayHandler);
     if (!groups.length) {
-      missing.push(event);
-    } else if (needs === null) {
-      if (groups.some((g) => g.matcher == null || g.matcher === '' || g.matcher === '*')) present.push(event);
-      else gaps.push(`the ${event} entry has a matcher, so only some sub-agents get the rules`);
-    } else {
-      const left = needs.filter((v) => !groups.some((g) => matcherCovers(g.matcher, v)));
-      if (left.length) gaps.push(`the ${event} matcher leaves out ${left.join(', ')}`);
-      else present.push(event);
+      if (hookGroups(settings, event, 'away-mode.sh', () => true).length) {
+        gaps.push(`the ${event} handler is async, has an \`if\` condition or is not a command, so it does not guard`);
+      } else {
+        missing.push(event);
+      }
+      continue;
     }
+    const left = needs.filter((v) => !groups.some((g) => matcherCovers(g.matcher, v)));
+    if (!left.length) present.push(event);
+    else if (event === 'SubagentStart') gaps.push('the SubagentStart matcher leaves some sub-agents without the rules');
+    else gaps.push(`the ${event} matcher leaves out ${left.join(', ')}`);
+  }
+  // One switch turns every hook off, whatever the entries say.
+  if (settings.disableAllHooks === true) {
+    gaps.unshift('disableAllHooks is on, so no hook runs');
+    return { present: [], missing, gaps };
   }
   return { present, missing, gaps };
 }

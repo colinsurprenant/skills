@@ -15,12 +15,15 @@
 #
 # The absence file is an authority document: it holds the standing goes. So
 # this script is a trust boundary, and a file counts only when it is a regular
-# file in a real `.local` directory that git does not track. One that arrives
-# with a clone, a pull or a checkout switches nothing on. When git cannot be
-# asked, the file does not count either.
+# file, in a real `.local` folder that belongs to the project's own checkout,
+# and git does not track it. One that arrives with a clone, a pull, a checkout
+# or a submodule switches nothing on. When git cannot be asked, the file does
+# not count either. The check is made each time this script runs, and says
+# nothing about a file that is replaced afterwards.
 #
 # Every path exits 0. A problem is reported as one line on stdout, which
-# reaches the session at SessionStart and nobody at the other events.
+# reaches the session at SessionStart only. Without jq the event is not known,
+# so the line then goes out at every event.
 #
 #   away-mode.sh --where [dir]
 #
@@ -36,6 +39,12 @@ RETURN_NAME="away-mode-return.md"
 ctl=$'\n\r\t'
 flat() { printf '%s' "${1//[$ctl]/ }"; }
 
+# Git is asked whether it tracks the file, so nothing inherited from the
+# environment may point it at another repository or another index.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY \
+  GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_NAMESPACE GIT_PREFIX \
+  GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT
+
 # The rules sit beside this script in the clone, and the script is reached
 # through a link, so follow the link before looking.
 self="${BASH_SOURCE[0]}"
@@ -45,11 +54,12 @@ while [ -L "$self" ]; do
 done
 rules_dir="$(CDPATH='' cd -P -- "$(dirname "$self")/../away-mode/rules" 2>/dev/null && pwd -P)"
 
-# True when dir or one of its parents holds a .git entry.
+# True when dir or one of its parents holds a .git entry, a dangling link
+# included: that is a git project whose repository cannot be reached.
 under_dotgit() {
   local d="$1"
   while :; do
-    [ -e "$d/.git" ] && return 0
+    { [ -e "$d/.git" ] || [ -L "$d/.git" ]; } && return 0
     [ "$d" = / ] || [ "$d" = . ] || [ -z "$d" ] && return 1
     d="$(dirname "$d")"
   done
@@ -57,10 +67,11 @@ under_dotgit() {
 
 # locate <dir>: sets root (where .local lives), in_git (1 when git answered
 # for it) and git_unsure (1 when this looks like a git project and git did
-# not answer). In a git project the root is the main checkout, found through
-# git's common directory, so that every worktree sees the same file. A
-# submodule, or a worktree of a bare repository, has no main checkout to
-# share: its own top level is the root.
+# not answer). Where the repository's git directory is the main checkout's
+# own .git folder, the root is that main checkout, so that every worktree
+# sees the same file. A submodule, a worktree of a bare repository and a
+# repository with a separate git directory give no way to name a main
+# checkout from a worktree: there the worktree's own top level is the root.
 locate() {
   local start top common cand
   start="$(CDPATH='' cd -P -- "$1" 2>/dev/null && pwd -P)" || start="$1"
@@ -82,22 +93,33 @@ locate() {
   file="$local_dir/$FILE_NAME"
 }
 
-# Sets state to on, off or refused, and why for a refusal.
+# judge <file name>: whether that file in the .local folder counts. Sets state
+# to off (no such file), on (it counts) or refused, and why for a refusal. The
+# absence file, the file being prepared and the return list all pass here.
 judge() {
-  local rc
+  local name="$1" path="$local_dir/$1" rc
   state=off; why=""
-  [ -e "$file" ] || [ -L "$file" ] || return 0
+  [ -e "$path" ] || [ -L "$path" ] || return 0
   state=refused
+  case "$path" in
+    *[$ctl]*) why="its path holds a tab or a line break"; return 0 ;;
+  esac
   if [ -L "$local_dir" ]; then
     why="its folder is a symbolic link"
-  elif [ -L "$file" ] || [ ! -f "$file" ]; then
+  elif [ -L "$path" ] || [ ! -f "$path" ]; then
     why="it is not a regular file"
   elif [ "$git_unsure" = 1 ]; then
     why="this is a git project and git could not be asked whether it tracks the file"
   elif [ "$in_git" = 1 ]; then
+    # A .local folder that is a repository of its own (a submodule, a nested
+    # clone) keeps its files out of this checkout's index, tracked or not.
+    if [ "$(git -C "$local_dir" rev-parse --show-toplevel 2>/dev/null)" != "$root" ]; then
+      why="its folder is not part of the project's own checkout (a submodule or a nested repository)"
+      return 0
+    fi
     # Matched without regard to case: on a file system that ignores case, a
     # tracked .LOCAL/Away-Mode.md is this same file.
-    git -C "$root" ls-files --error-unmatch -- ":(icase).local/$FILE_NAME" >/dev/null 2>&1; rc=$?
+    git -C "$root" ls-files --error-unmatch -- ":(icase).local/$name" >/dev/null 2>&1; rc=$?
     case "$rc" in
       0) why="git tracks it, and a tracked file can arrive with a clone or a pull" ;;
       1) state=on ;;
@@ -110,15 +132,26 @@ judge() {
 
 if [ "${1:-}" = "--where" ]; then
   locate "${2:-${CLAUDE_PROJECT_DIR:-$PWD}}"
-  judge
-  ready=0; [ -f "$local_dir/$READY_NAME" ] && ready=1
+  judge "$READY_NAME"; ready=0; [ "$state" = on ] && ready=1; ready_why="$why"
+  judge "$RETURN_NAME"
+  case "$state" in off) list=none ;; on) list=ok ;; *) list=refused ;; esac
+  list_why="$why"
+  judge "$FILE_NAME"
+  # The lines below are read as paths. One that holds a tab or a line break
+  # cannot be printed whole, so nothing here is safe to act on.
+  case "$local_dir" in
+    *[$ctl]*) state=refused; why="the project's path holds a tab or a line break, which away mode does not support" ;;
+  esac
   printf 'state\t%s\n' "$state"
   printf 'reason\t%s\n' "$why"
   printf 'dir\t%s\n' "$(flat "$local_dir")"
   printf 'file\t%s\n' "$(flat "$file")"
   printf 'ready_file\t%s\n' "$(flat "$local_dir/$READY_NAME")"
   printf 'ready\t%s\n' "$ready"
+  printf 'ready_reason\t%s\n' "$ready_why"
   printf 'return_list\t%s\n' "$(flat "$local_dir/$RETURN_NAME")"
+  printf 'return_list_state\t%s\n' "$list"
+  printf 'return_list_reason\t%s\n' "$list_why"
   printf 'rules\t%s\n' "$(flat "$rules_dir")"
   exit 0
 fi
@@ -128,7 +161,7 @@ input=$(cat)
 # CLAUDE_PROJECT_DIR is the directory the session started in, and stays there
 # when the session enters a worktree. Without it, the hook's own directory.
 locate "${CLAUDE_PROJECT_DIR:-$PWD}"
-judge
+judge "$FILE_NAME"
 [ "$state" = off ] && exit 0
 
 shown="$(flat "$file")"
@@ -158,9 +191,10 @@ fields="$(printf '%s' "$input" | jq -r '
     (.stop_hook_active == true),
     ((.background_tasks | type) == "array"), ((.session_crons | type) == "array"),
     (if (.background_tasks | type) == "array" then (.background_tasks | length) else 0 end),
-    (if (.session_crons | type) == "array" then (.session_crons | length) else 0 end)
+    (if (.session_crons | type) == "array" then (.session_crons | length) else 0 end),
+    (.agent_id != null)
   ] | map(tostring) | join("\u001f")' 2>/dev/null)"
-IFS="$sep" read -r event tool mode active has_tasks has_crons n_tasks n_crons <<< "$fields"
+IFS="$sep" read -r event tool mode active has_tasks has_crons n_tasks n_crons in_agent <<< "$fields"
 
 if [ "$state" = refused ]; then
   [ "$event" = SessionStart ] && echo "$refusal"
@@ -168,10 +202,14 @@ if [ "$state" = refused ]; then
 fi
 
 # The blocks the absence file declares, in a fixed order. A name is matched
-# against the list and never used to build a path.
-want_line=0; want_channel=0; want_ledger=0; unknown=""
-declared="$(grep -m1 -E '^Blocks:' "$file" 2>/dev/null)"
-declared="${declared#Blocks:}"; declared="${declared//[,$ctl]/ }"
+# against the list and never used to build a path. Names this feature does
+# not ship are counted, and only the first few are shown: the whole block has
+# to stay under the size Claude Code allows a hook's output.
+want_line=0; want_channel=0; want_ledger=0; unknown=""; n_unknown=0
+# Only the start of the line is read, and it is split with tr: bash 3.2
+# takes minutes to substitute in a string of a few thousand characters.
+declared="$(grep -m1 -E '^Blocks:' "$file" 2>/dev/null | cut -c1-2000 | tr ',\r\t' '   ')"
+declared="${declared#Blocks:}"
 read -r -a names <<< "$declared"
 for name in ${names[@]+"${names[@]}"}; do
   case "$name" in
@@ -179,7 +217,9 @@ for name in ${names[@]+"${names[@]}"}; do
     channel) want_channel=1 ;;
     ledger)  want_ledger=1 ;;
     none)    ;;
-    *) case "$name" in
+    *) n_unknown=$((n_unknown+1))
+       [ "$n_unknown" -le 3 ] || continue
+       case "$name" in
          *[!A-Za-z0-9_-]*) unknown="$unknown (a name with other characters)" ;;
          *) unknown="$unknown \`${name:0:32}\`" ;;
        esac ;;
@@ -221,9 +261,9 @@ case "$event" in
       echo
       cat "$rules_dir/$block.md" 2>/dev/null || echo "away-mode hook: the \`$block\` block is declared and its rules file is missing."
     done
-    if [ -n "$unknown" ]; then
+    if [ "$n_unknown" -gt 0 ]; then
       echo
-      echo "The absence file's Blocks line also names${unknown}. This feature ships the blocks line, channel and ledger, so nothing was loaded for that."
+      echo "The absence file's Blocks line also names $n_unknown thing(s) this feature does not ship, starting with:${unknown}. The blocks are line, channel and ledger, so nothing was loaded for the rest."
     fi
     ;;
 
@@ -236,13 +276,17 @@ case "$event" in
 
   PreToolUse)
     case "$tool" in AskUserQuestion|EnterPlanMode|ExitPlanMode) ;; *) exit 0 ;; esac
-    jq -n --arg file "$shown" --arg rules "$(flat "${rules_dir:+$rules_dir/core.md}")" '
+    jq -n --arg file "$shown" --arg rules "$(flat "${rules_dir:+$rules_dir/core.md}")" --arg agent "$in_agent" '
       { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny",
           permissionDecisionReason: (
             "Away mode is on: nobody is at the terminal to answer, so the away-mode hook refuses this call (rule 1). "
-            + "Rule 2: if the choice can be undone and sits inside a standing go, take the option you would have recommended and record it, starting with AWAY DEFAULT. "
-            + "Rule 3: otherwise do not do it and do not wait for it. Record a return item starting with FOR THE RETURN, move the work that depends on it to the end of your queue and carry on. "
-            + "The return item is the choice behind the question, not this refusal. "
+            + (if $agent == "true" then
+                "You are a sub-agent: if the choice cannot be undone or sits on the risk line, do not make it. Finish what does not depend on it, and report the choice with the options and your recommendation to the session that dispatched you. That session keeps the record. "
+              else
+                "Rule 2: if the choice can be undone and sits inside a standing go, take the option you would have recommended and record it, starting with AWAY DEFAULT. "
+                + "Rule 3: otherwise do not do it and do not wait for it. Record a return item starting with FOR THE RETURN, move the work that depends on it to the end of your queue and carry on. "
+                + "The return item is the choice behind the question, not this refusal. "
+              end)
             + "Absence file: " + $file + ". Rules: " + $rules + ".") } }'
     ;;
 
