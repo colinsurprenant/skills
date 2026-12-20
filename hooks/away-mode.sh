@@ -40,6 +40,8 @@ RETURN_NAME="away-mode-return.md"
 # One line stays one line: a path can hold a line break.
 ctl=$'\n\r\t'
 nl=$'\n'
+tab=$'\t'
+cr=$'\r'
 flat() { printf '%s' "${1//[$ctl]/ }"; }
 
 # Git is asked whether it tracks the file, so nothing inherited from the
@@ -105,7 +107,9 @@ locate() {
     case "$common" in /*) ;; *) common="$top/$common" ;; esac
     if physical "$common" && [ "$(basename "$phys")" = .git ]; then
       case "$phys" in
-        *[$ctl]*) ;;
+        # A main checkout this script cannot name: the project is not
+        # supported, and no worktree of it gets a file of its own instead.
+        *[$ctl]*) path_bad=1 ;;
         *) cand="$(dirname "$phys")"
            [ "$(git -C "$cand" rev-parse --show-toplevel 2>/dev/null)" = "$cand" ] && root="$cand" ;;
       esac
@@ -134,10 +138,14 @@ folder_problem() {
     # keeps its files out of this checkout's index, tracked or not.
     if [ "$(git -C "$local_dir" rev-parse --show-toplevel 2>/dev/null)" != "$root" ]; then
       dir_code=foreign; dir_why="it is not part of the project's own checkout (a submodule or a nested repository)"
+    elif git -C "$root" ls-files -s -- ':(icase).local' 2>/dev/null | grep -q '^160000 '; then
+      # Recorded as a submodule, with or without a repository in it yet: the
+      # index holds the folder as one entry and says nothing of its files.
+      dir_code=foreign; dir_why="it is not part of the project's own checkout (a submodule or a nested repository)"
     fi
-  elif [ -e "$local_dir/.git" ] || [ -L "$local_dir/.git" ] || git -C "$local_dir" rev-parse --show-toplevel >/dev/null 2>&1; then
+  elif [ -e "$local_dir/.git" ] || [ -L "$local_dir/.git" ] || git -C "$local_dir" rev-parse --git-dir >/dev/null 2>&1; then
     # Outside git nothing says where a file came from, except a folder that
-    # is itself a clone: its files came with it.
+    # is itself a repository, bare or not: its files came with it.
     dir_code=clone; dir_why="it is a git repository of its own"
   fi
 }
@@ -179,29 +187,39 @@ judge() {
 
 if [ "${1:-}" = "--where" ]; then
   locate "${2:-${CLAUDE_PROJECT_DIR:-$PWD}}"
-  judge "$READY_NAME"; ready=0; [ "$state" = on ] && ready=1; ready_why="$why"
-  judge "$RETURN_NAME"
-  case "$state" in off) list=none ;; on) list=ok ;; *) list=refused ;; esac
-  list_why="$why"
-  judge "$FILE_NAME"
   # The lines below are read as paths. One that holds a tab or a line break
-  # cannot be printed whole, so nothing here is safe to act on.
+  # cannot be printed whole, so such a project gets no path and no state that
+  # could be acted on, and no file in it is judged.
   case "$local_dir" in *[$ctl]*) path_bad=1 ;; esac
   if [ "$path_bad" = 1 ]; then
     state=refused; why="the project's path holds a tab or a line break, which away mode does not support"
+    ready=0; ready_why="$why"; list=refused; list_why="$why"; dir_why="$why"
+    local_dir=""; file=""; ready_path=""; list_path=""
+  else
+    judge "$READY_NAME"; ready=0; [ "$state" = on ] && ready=1; ready_why="$why"
+    judge "$RETURN_NAME"
+    case "$state" in off) list=none ;; on) list=ok ;; *) list=refused ;; esac
+    list_why="$why"
+    judge "$FILE_NAME"
+    # What would keep a file in the folder from counting, known before one is
+    # written there: the folder itself, or a name git still tracks although
+    # the file is gone from disk.
+    folder_problem
+    if [ -z "$dir_why" ] && [ "$in_git" = 1 ] &&
+       [ -n "$(git -C "$root" ls-files -- ":(icase).local/$FILE_NAME" ":(icase).local/$READY_NAME" ":(icase).local/$RETURN_NAME" 2>/dev/null | head -n 1)" ]; then
+      dir_why="git tracks one of the file names used there, so a file written under it would be tracked"
+    fi
+    ready_path="$local_dir/$READY_NAME"; list_path="$local_dir/$RETURN_NAME"
   fi
-  # What would keep any file in the folder from counting, known before one
-  # is written there.
-  folder_problem
   printf 'state\t%s\n' "$state"
   printf 'reason\t%s\n' "$why"
   printf 'dir\t%s\n' "$(flat "$local_dir")"
   printf 'dir_problem\t%s\n' "$dir_why"
   printf 'file\t%s\n' "$(flat "$file")"
-  printf 'ready_file\t%s\n' "$(flat "$local_dir/$READY_NAME")"
+  printf 'ready_file\t%s\n' "$(flat "$ready_path")"
   printf 'ready\t%s\n' "$ready"
   printf 'ready_reason\t%s\n' "$ready_why"
-  printf 'return_list\t%s\n' "$(flat "$local_dir/$RETURN_NAME")"
+  printf 'return_list\t%s\n' "$(flat "$list_path")"
   printf 'return_list_state\t%s\n' "$list"
   printf 'return_list_reason\t%s\n' "$list_why"
   printf 'rules\t%s\n' "$(flat "$rules_dir")"
@@ -256,40 +274,53 @@ if [ "$state" = refused ]; then
   exit 0
 fi
 
-# The blocks the absence file declares, in a fixed order. A name is matched
+# read_blocks: the blocks the absence file declares. A name is matched
 # against the list and never used to build a path. Names this feature does
 # not ship are counted, and only the first few are shown: the whole block has
-# to stay under the size Claude Code allows a hook's output.
-want_line=0; want_channel=0; want_ledger=0; unknown=""; n_unknown=0; cut_short=0
-# The line is split with sed and tr: bash 3.2 takes minutes to substitute in
-# a string of a few thousand characters. A line longer than 65,536 bytes is
-# read up to there and reported below, since a block named past that point
-# is not seen.
-line_bytes=$(grep -m1 -E '^Blocks:' "$file" 2>/dev/null | wc -c)
-[ "$((line_bytes))" -gt 65536 ] && cut_short=1
-declared="$(grep -m1 -E '^Blocks:' "$file" 2>/dev/null | head -c 65536 | sed 's/^Blocks://' | tr ',\r\t' '   ')"
-read -r -a names <<< "$declared"
-# The last name of a line that was cut may be the start of a longer one.
-if [ "$cut_short" = 1 ] && [ "${#names[@]}" -gt 0 ]; then
-  unset "names[$(( ${#names[@]} - 1 ))]"
-fi
-for name in ${names[@]+"${names[@]}"}; do
-  case "$name" in
-    line)    want_line=1 ;;
-    channel) want_channel=1 ;;
-    ledger)  want_ledger=1 ;;
-    none)    ;;
-    *) n_unknown=$((n_unknown+1))
-       [ "$n_unknown" -le 3 ] || continue
-       case "$name" in
-         *[!A-Za-z0-9_-]*) unknown="$unknown (a name with other characters)" ;;
-         *) unknown="$unknown \`${name:0:32}\`" ;;
-       esac ;;
-  esac
-done
+# to stay under the size Claude Code allows a hook's output. Only
+# SessionStart prints blocks, so only it reads them.
+read_blocks() {
+  local line_bytes pair declared name
+  want_line=0; want_channel=0; want_ledger=0; unknown=""; n_unknown=0; cut_short=0
+  # The line is split with sed and tr: bash 3.2 takes minutes to substitute
+  # in a string of a few thousand characters. A line longer than 65,536 bytes
+  # is read up to there and reported, since a block named past that point is
+  # not seen.
+  line_bytes=$(grep -m1 -E '^Blocks:' "$file" 2>/dev/null | wc -c)
+  declared="$(grep -m1 -E '^Blocks:' "$file" 2>/dev/null | head -c 65536 | sed 's/^Blocks://' | tr ',\r\t' '   ')"
+  read -r -a names <<< "$declared"
+  if [ "$((line_bytes))" -gt 65536 ]; then
+    cut_short=1
+    # The last name read is whole when the cut falls on a separator or just
+    # before one. Otherwise it may be the start of a longer name: drop it.
+    pair="$(grep -m1 -E '^Blocks:' "$file" 2>/dev/null | cut -b 65536-65537)"
+    case "${pair:0:1}" in ' '|','|"$tab"|"$cr") return 0 ;; esac
+    case "${pair:1:1}" in ' '|','|"$tab"|"$cr"|'') return 0 ;; esac
+    [ "${#names[@]}" -gt 0 ] && unset "names[$(( ${#names[@]} - 1 ))]"
+  fi
+}
+count_blocks() {
+  local name
+  for name in ${names[@]+"${names[@]}"}; do
+    case "$name" in
+      line)    want_line=1 ;;
+      channel) want_channel=1 ;;
+      ledger)  want_ledger=1 ;;
+      none)    ;;
+      *) n_unknown=$((n_unknown+1))
+         [ "$n_unknown" -le 3 ] || continue
+         case "$name" in
+           *[!A-Za-z0-9_-]*) unknown="$unknown (a name with other characters)" ;;
+           *) unknown="$unknown \`${name:0:32}\`" ;;
+         esac ;;
+    esac
+  done
+}
 
 case "$event" in
   SessionStart)
+    read_blocks
+    count_blocks
     echo "AWAY MODE IS ON for this project. This text comes from the away-mode hook in this machine's Claude Code settings, which prints it while the absence file below exists."
     echo "Absence file: $shown"
     if [ "$want_ledger" = 1 ]; then
@@ -304,6 +335,8 @@ case "$event" in
         echo "Permission mode: $mode. In this mode a permission prompt waits for an answer, and nobody is there to give one." ;;
       auto)
         echo "Permission mode: auto. After repeated blocks auto mode goes back to prompting, and such a prompt can wait for an answer." ;;
+      bypassPermissions)
+        echo "Permission mode: bypassPermissions. Some actions still prompt in this mode, and nobody is there to answer." ;;
       "") ;;
       *) echo "Permission mode: $mode." ;;
     esac
@@ -349,7 +382,7 @@ case "$event" in
             + (if $agent == "true" then
                 "You are a sub-agent, and your work order is your limit. Do not make a choice it does not settle: finish what does not depend on it, and report the choice with the options and your recommendation to the session that dispatched you, which keeps the record. The one exception is a detail of the work itself that can be undone, stays inside the files you were given and is nowhere near the risk line: take the option you would recommend and name it in your report. The thing to report is the choice behind the question, not this refusal. "
               else
-                "Rule 2: if the choice can be undone and sits inside a standing go, take the option you would have recommended and record it, starting with AWAY DEFAULT. "
+                "Rule 2: if the choice can be undone and a standing go covers it (a choice on the risk line only under a go that names that very action), take the option you would have recommended and record it, starting with AWAY DEFAULT. "
                 + "Rule 3: otherwise do not do it and do not wait for it. Record a return item starting with FOR THE RETURN, move the work that depends on it to the end of your queue and carry on. "
                 + "The return item is the choice behind the question, not this refusal. "
               end)

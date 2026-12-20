@@ -185,7 +185,7 @@ const waitsAndRuns = (h) => h.type === 'command' && h.async !== true && h.asyncR
 // argument list of the exec form. Like the PreCompact reader above, this
 // reads text. It tells an entry that names the hook from one that does not,
 // and says nothing about whether the command works.
-const AWAY_NAMED = /(^|[/\s])away-mode\.sh(\s|$)/;
+const AWAY_NAMED = /(^|[/\s])away-mode\.sh(\s|$|[;|&)])/;
 function namesAway(h) {
   const args = Array.isArray(h.args) ? h.args.filter((a) => typeof a === 'string') : [];
   return AWAY_NAMED.test([h.command, ...args].join(' ').replace(/["']/g, ''));

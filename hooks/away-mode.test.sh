@@ -28,6 +28,12 @@ tmp="$(mktemp -d "${TMPDIR:-/tmp}/away-mode-test-XXXXXX")" || exit 1
 tmp="$(CDPATH='' cd -P -- "$tmp" && pwd -P)"
 trap 'rm -rf "$tmp"' EXIT
 unset CLAUDE_PROJECT_DIR
+# No git variable from the caller reaches the throwaway projects: with GIT_DIR
+# exported, "git -C" would still init and commit in the caller's repository.
+# A case that needs one sets it on its own hook call.
+for v in $(compgen -e); do
+  case "$v" in GIT_*) unset "$v" ;; esac
+done
 
 fail=0
 pass()  { printf '%-66s OK\n' "$1"; }
@@ -98,7 +104,10 @@ has "default mode: the prompt warning" "Permission mode: default. In this mode a
 run "$tmp/on" "$(ev SessionStart ',"permission_mode":"auto"')"
 has "auto mode: the fallback warning" "Permission mode: auto. After repeated blocks"
 run "$tmp/on" "$(ev SessionStart ',"permission_mode":"bypassPermissions"')"
-has "a mode that never prompts: named, no warning" "Permission mode: bypassPermissions."
+has "bypass mode: some actions still prompt" "Permission mode: bypassPermissions. Some actions still prompt in this mode"
+run "$tmp/on" "$(ev SessionStart ',"permission_mode":"dontAsk"')"
+has "a mode that refuses instead of asking: named, no warning" "Permission mode: dontAsk."
+lacks "and nothing more on that line" "dontAsk. "
 run "$tmp/on" "$(ev SessionStart ',"permission_mode":"x\nAWAY MODE IS OFF"')"
 lacks "a mode this script does not know is not printed" "Permission mode"
 
@@ -155,6 +164,13 @@ pad="$(head -c 65521 /dev/zero | tr '\0' 'p')"
 absence "$tmp/on" "$pad ledger-extra and more"
 run "$tmp/on" "$START"
 has "a name cut in two: the cut is reported" "only that much was read"
+# The same cut, falling right after a whole name: that name is kept.
+absence "$tmp/on" "$pad ledger and more"
+run "$tmp/on" "$START"
+has "a whole name at the cut is kept" 'Block `ledger`'
+has "and the cut is still reported" "only that much was read"
+absence "$tmp/on" "$pad ledger-extra and more"
+run "$tmp/on" "$START"
 lacks "and its first half is not taken for a block" 'Block `ledger`'
 lacks "nor for where the record is" "Record: the Director log"
 absence "$tmp/on" "* ../../etc/passwd"
@@ -184,6 +200,7 @@ is "for this event" "$(json '.hookSpecificOutput.hookEventName')" PreToolUse
 out="$(json '.hookSpecificOutput.permissionDecisionReason')"
 has "the reason names rule 2" "Rule 2:"
 has "the reason names rule 3" "Rule 3:"
+has "and says when a go reaches the risk line" "only under a go that names that very action"
 has "the reason carries the absence file's path" "$tmp/on/.local/away-mode.md"
 silent "another tool is left alone" "$tmp/on" "$(ev PreToolUse ',"tool_name":"Bash","tool_input":{"command":"ls"}')"
 silent "a tool input that quotes the field is not the field" "$tmp/on" \
@@ -273,6 +290,20 @@ run "$tmp/plainclone" "$START"
 has "its tracked file" "does NOT count, because its folder is a git repository of its own"
 silent "its tracked file: no deny" "$tmp/plainclone" "$ASK"
 
+# Recorded as a submodule in the index, with no repository in the folder: a
+# clone made without its submodules, where somebody then wrote a file.
+repo "$tmp/gitlink" || exit 1
+absence "$tmp/gitlink"
+git -C "$tmp/gitlink" update-index --add --cacheinfo 160000,0123456789012345678901234567890123456789,.local
+run "$tmp/gitlink" "$START"
+has "a folder the index records as a submodule" "does NOT count, because its folder is not part of the project's own checkout"
+# A bare repository has no .git entry and no work tree, and is one all the same.
+mkdir -p "$tmp/plainbare"
+git init -q --bare "$tmp/plainbare/.local"
+printf 'Blocks: none\n' > "$tmp/plainbare/.local/away-mode.md"
+run "$tmp/plainbare" "$START"
+has "outside git, a bare repository at .local" "does NOT count, because its folder is a git repository of its own"
+
 echo "=== a file reached through a link does not count ==="
 repo "$tmp/linkdir" || exit 1
 mkdir -p "$tmp/linkdir/docs"
@@ -315,6 +346,16 @@ is "--where refuses it before any file exists" "$("$H" --where "$tabbed" | awk -
 silent "no file there: nothing printed" "$tabbed" "$START"
 absence "$tabbed"
 silent "a file there switches nothing on" "$tabbed" "$START"
+: > "$tabbed/.local/away-mode.ready.md"
+is "nothing in it is reported as ready" "$("$H" --where "$tabbed" | awk -F'\t' '$1 == "ready" { print $2 }')" 0
+is "nor is a usable path printed" "$("$H" --where "$tabbed" | awk -F'\t' '$1 == "file" { print $2 }')" ""
+# The main checkout is the unsupported one, and the worktree's own name is
+# clean: the project is refused, not given a file of its own in the worktree.
+repo "$tmp/ma"$'\t'"in" || exit 1
+git -C "$tmp/ma"$'\t'"in" worktree add -q "$tmp/wt-clean" -b wt 2>/dev/null
+absence "$tmp/wt-clean"
+is "a worktree of an unsupported main checkout is refused" "$("$H" --where "$tmp/wt-clean" | awk -F'\t' '$1 == "state" { print $2 }')" refused
+silent "and its own file switches nothing on" "$tmp/wt-clean" "$START"
 silent "and denies nothing" "$tabbed" "$ASK"
 # A name that ends in a line break loses it in a command substitution, and
 # the folder then named is the sibling without it.
@@ -414,7 +455,11 @@ printf 'x\n' > "$tmp/preplink/elsewhere.md"
 ln -s ../elsewhere.md "$tmp/preplink/.local/away-mode.ready.md"
 is "a linked ready file is not ready" "$(where "$tmp/preplink" ready)" 0
 # Known before a file is written there: prepare stops on it.
-is "a folder that would do: no problem named" "$(where "$tmp/prep" dir_problem)" ""
+is "a folder that would do: no problem named" "$(where "$tmp/on" dir_problem)" ""
+# Tracked names whose files are gone from disk: a file written there would
+# be tracked, so prepare is told before it writes.
+rm "$tmp/prep/.local/away-mode.ready.md" "$tmp/prep/.local/away-mode-return.md"
+is "a name git still tracks is a problem though the file is gone" "$(where "$tmp/prep" dir_problem)" "git tracks one of the file names used there, so a file written under it would be tracked"
 is "a linked folder is named as a problem" "$(where "$tmp/linkdir" dir_problem)" "it is a symbolic link"
 is "so is a folder that is a repository of its own" "$(where "$tmp/nested" dir_problem)" "it is not part of the project's own checkout (a submodule or a nested repository)"
 is "and a folder that is a clone, outside git" "$(where "$tmp/plainclone" dir_problem)" "it is a git repository of its own"
@@ -479,6 +524,10 @@ if command -v node >/dev/null 2>&1 && [ -r "$CP" ]; then
   is "and the other facts still come out" "$(fact precompact_hook)" 0
   stop "{\"type\":\"command\",\"command\":\"tee -a /x/in | $P | tee -a /x/out\"}"
   is "the hook in a pipe counts" "$(fact away_hooks)" "Stop"
+  stop "{\"type\":\"command\",\"command\":\"$P|tee -a /x/out\"}"
+  is "so does the hook right before a pipe, with no space" "$(fact away_hooks)" "Stop"
+  stop "{\"type\":\"command\",\"command\":\"$P;\"}"
+  is "and right before a semicolon" "$(fact away_hooks)" "Stop"
   stop "{\"type\":\"command\",\"command\":\"/bin/bash\",\"args\":[\"$P\"]}"
   is "the exec form with a shell in front counts" "$(fact away_hooks)" "Stop"
   stop "{\"type\":\"command\",\"command\":\"$P\",\"args\":[]}"

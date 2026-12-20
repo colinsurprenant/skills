@@ -378,8 +378,10 @@ default it took, with how to undo it, and every item it parked, with its
 options and a recommendation. It loosens nothing. What needed my go still
 needs it.
 
-It is for Claude Code only. A session with nobody at the terminal needs a
-timed prompt to bring it back, and Codex and OpenCode do not document one.
+It is for Claude Code only, version 2.1.330 or later. A session with nobody
+at the terminal needs a timed prompt to bring it back, and Codex and OpenCode
+do not document one. Before 2.1.330 a recurring scheduled task expires after
+seven days, which is sooner than the session's heartbeat renews itself.
 
 The parts:
 
@@ -500,7 +502,8 @@ project's git directory when git does not already ignore it.
 
 The hook covers the question tool and plan mode. It does not cover a
 permission prompt, and nobody answers one during an absence. In the
-`default`, `acceptEdits` and `plan` modes a prompt waits. In `auto` mode,
+`default`, `acceptEdits` and `plan` modes a prompt waits, and some actions
+still prompt in `bypassPermissions`. In `auto` mode,
 Claude Code goes back to prompting after three blocked actions in a row, or
 twenty in a session. After three in a row the first prompt times out after
 two minutes and the session carries on, but outside Code Mode the next one

@@ -28,15 +28,15 @@ each with the time read from the clock.
 Rules:
 1. Never stop on a choice. No question tool, no plan mode, no turn that ends
    on a question, no skill step left waiting for a confirmation.
-2. A choice that can be undone, inside a standing go: take the option you
-   would have recommended. Record it, starting with `AWAY DEFAULT`: what you
-   chose, why, how to undo it.
-3. Every other choice: do not do it and do not wait for it. That is one that
-   cannot be undone, one that no standing go covers, and one on the risk
-   line, which a standing go covers only by naming that very action. Record a
-   return item starting with `FOR THE RETURN`: the options, your
-   recommendation, what it blocks. Move the work that depends on it to the
-   end of your queue and carry on.
+2. A choice that can be undone and that a standing go covers: take the
+   option you would have recommended. A go covers a choice on the risk line
+   only when it names that very action. Record the choice, starting with
+   `AWAY DEFAULT`: what you chose, why, how to undo it.
+3. Every other choice, which is one that cannot be undone or one that no
+   standing go covers: do not do it and do not wait for it. Record a return
+   item starting with `FOR THE RETURN`: the options, your recommendation,
+   what it blocks. Move the work that depends on it to the end of your queue
+   and carry on.
 4. A refused tool call is a rule 3 choice. Park it. The hook's own refusal
    of the question tool or of plan mode is different: its message says what
    to do with the choice behind the call.

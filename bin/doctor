@@ -529,7 +529,11 @@ while IFS=$'\t' read -r aw_key aw_val; do
 done < <("$repo/hooks/away-mode.sh" --where "$PWD" 2>/dev/null)
 case "$aw_state" in
   on)      row "away mode here" " on   " "${aw_file/#$HOME/$tilde}" ;;
-  refused) row "away mode here" "$NO" "${aw_file/#$HOME/$tilde} does not count: $aw_reason" ;;
+  refused) if [ -n "$aw_file" ]; then
+             row "away mode here" "$NO" "${aw_file/#$HOME/$tilde} does not count: $aw_reason"
+           else
+             row "away mode here" "$NO" "not supported here: $aw_reason"
+           fi ;;
   off)     if [ "$aw_ready" = 1 ]; then
              row "away mode here" " off  " "an absence is being prepared: ${aw_ready_file/#$HOME/$tilde}"
            else
