@@ -456,5 +456,6 @@ install a non-zero exit here is the expected steady state: the
 `audit-directives` skill reports the failed fetch and audits against the
 committed snapshots instead.
 `harness-snapshots/claude-code/` is generated from inside a live session by
-the `audit-directives` skill and intentionally left untracked; see
+the `audit-directives` skill, one folder per model, and intentionally left
+untracked; see
 [harness-snapshots/README.md](harness-snapshots/README.md).

@@ -82,13 +82,28 @@ prompt may have reworded the sentence rather than dropped it. (The marker
 used to be the comment-idiom sentence; the Opus 5.5 prompt dropped it by
 2026-11-27, and the comment rule moved to SHARED.)
 
-Either way, snapshot and diff — a full audit still refreshes the baseline.
+Either way, diff first and refresh the baseline last: the order below says
+when the refresh happens, after a full audit too, and the one case where
+nothing is written.
 Claude Code drift still becomes a diff, just not a git one:
 `harness-snapshots/claude-code/` is gitignored and local-only (Anthropic
 doesn't publish this prompt, and the snapshot embeds machine-specific paths),
-so the baseline is the previous local snapshot, not a committed one:
+so the baseline is the previous local snapshot, not a committed one. It holds
+one folder per model, `harness-snapshots/claude-code/<model>/`, named by the
+model's canonical name: the model id from the environment without a provider
+prefix (`anthropic/`, `us.anthropic.`), a bracket suffix (`[1m]`), a version
+suffix (`-v1:0`) or a date suffix (`-20250929`, `@20250929`). So
+`anthropic/claude-fable-5-2[1m]` and `claude-fable-5-2` share the folder
+`claude-fable-5-2/`. A usable folder name is a plain name: letters, digits,
+`.`, `-` and `_`, starting with a letter, as every Claude model name is. Any
+other name is ruled out, and so is a model folder that exists as anything but
+a real directory (a symbolic link, a file): read nothing from it, file
+nothing under it, and say so in the report.
+The prompt varies with the model, so a session on one
+model neither diffs against another model's baseline nor overwrites it. Each
+folder holds:
 
-- `harness-snapshots/claude-code/system-prompt.txt` — the live system prompt's
+- `system-prompt.txt` — the live system prompt's
   harness prose, verbatim. EXCLUDE: tool/function schemas (except the Agent
   tool's description, next file) and the tool-system preamble,
   system-reminder rosters (skills, agent types, MCP instructions),
@@ -97,23 +112,46 @@ so the baseline is the previous local snapshot, not a committed one:
   audit compare the file against itself. If a sentence contains harness tool
   markup you cannot emit literally, normalize it (e.g. backtick the tag name)
   and record that.
-- `harness-snapshots/claude-code/agent-tool.txt` — the Agent tool's
+- `agent-tool.txt` — the Agent tool's
   `description` text, verbatim, without its parameter schema. It is the one
   tool description kept: Claude Code's delegation guidance lives there, and
   it bears on MAIN LOOP: DELEGATION (on 2026-11-27 its "When in doubt, don't
   spawn" conflicted with that section's lean toward delegating, a conflict the
   prose snapshot could not show).
-- `harness-snapshots/claude-code/metadata.json` — `{"excludes": [...],
+- `metadata.json` — `{"excludes": [...],
   "model": "<exact model id from the environment>", "normalizations": [...]}`.
   No timestamps.
 
-Before overwriting, write the live prompt's prose and the Agent tool's
-description to temp files and `diff` each against its local snapshot; that
-diff scopes this audit the same way Step 2 scopes the others — but only if
-every sanity sentence was found and the snapshot's metadata.json names the
-same model: the prompt varies with model and session settings, so a
-cross-model diff is noise, not drift. No local snapshot yet, or a different
-model? This run is the baseline — audit the full prompt.
+In this order:
+
+1. **Old layout first.** Snapshot files that sit directly in
+   `harness-snapshots/claude-code/` date from before the per-model folders.
+   Move them into the folder their metadata.json names (its `model`, as a
+   canonical name). If that folder already exists, or the metadata is missing
+   or unreadable, or it gives no name or one ruled out above, leave the files
+   where they are and say so in the report. This move is the one time a run
+   creates a folder for a model it is not running on.
+2. **Compare.** Write the live prompt's prose and the Agent tool's
+   description to temp files and `diff` each against the snapshot in this
+   session's model folder. That diff scopes this audit the same way Step 2
+   scopes the others — but only if every sanity sentence was found and the
+   folder's metadata.json names this session's model, by canonical name: the
+   prompt varies with model and session settings, so a cross-model diff is
+   noise, not drift. A line that differs only in how the model id is spelled
+   is not drift either.
+3. **No usable baseline?** Whenever there is no such snapshot to diff against,
+   or the conditions in 2 do not all hold, this run is the baseline — audit
+   the full prompt. That covers a model with no folder yet, a name or folder
+   ruled out above, a folder that lacks one of the three files, and a
+   metadata.json that is unreadable, names no model or names another one.
+4. **Refresh last.** Only once Step 5's report is written, replace this
+   model's folder with the three files, creating it when there was none.
+   Until then the old baseline stays as it was, so a run that stops early is
+   diffed again the next time. For a name or folder ruled out above, write
+   nothing; the report has already said so.
+
+Apart from the move in 1, never read, change or remove another model's
+folder.
 
 One sentence is checked on every run, whatever the diff shows: the sentence
 in MAIN LOOP: DELEGATION's Session lifecycle bullet that says auto-compaction
@@ -161,13 +199,27 @@ A SHARED directive is removable only when it is **duplicate on every harness**
 — duplicate on one and absent on another means keep. Per-harness sections need
 only their own harness's verdict.
 
+On Claude Code a verdict covers the model the session runs on and no other,
+because the prompt differs by model. So a duplicate verdict on a directive
+that routes to more than one Claude model (everything in `SHARED` and
+`MAIN LOOP: DELEGATION`, and `MODEL: CLAUDE FABLE/MYTHOS` across its two
+models) makes it a candidate for removal on this model only. Say so wherever
+the removal is proposed: the directive may still earn its keep on a model
+this run did not audit, and the user decides whether an audit on those models
+comes first.
+
 ## Step 5 — Report
 
 Every harness gets an entry, always: audited ones a table (directive →
 verdict → evidence quote from the harness prompt), the rest one explicit
 line — "no drift (refetched, diff clean)" or "NOT AUDITED (baseline not
 refreshed this run)". A harness silently missing from the report reads as
-clean, which is exactly the confusion this line exists to prevent.
+clean, which is exactly the confusion this line exists to prevent. The same
+holds inside Claude Code: name the model this run audited, since every Claude
+Code verdict in the report is for that model alone. Give each other Claude
+model that AGENT_BEHAVIOR.md's routing names one line, "NOT AUDITED (no
+session on that model this run)"; it covers the sections that routing gives
+the model, `SHARED` included.
 
 Then propose concrete AGENT_BEHAVIOR.md edits — and **never apply them without
 explicit user approval**. Finish by offering to commit the refreshed
