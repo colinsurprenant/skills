@@ -517,7 +517,7 @@ else
 fi
 # Whether away mode is on for the project doctor is run from. The hook is the
 # one place that knows where a project's absence file lives.
-aw_state=""; aw_reason=""; aw_file=""; aw_ready=""; aw_ready_file=""
+aw_state=""; aw_reason=""; aw_file=""; aw_ready=""; aw_ready_file=""; aw_dir_problem=""
 while IFS=$'\t' read -r aw_key aw_val; do
   case "$aw_key" in
     state)      aw_state="$aw_val" ;;
@@ -525,6 +525,7 @@ while IFS=$'\t' read -r aw_key aw_val; do
     file)       aw_file="$aw_val" ;;
     ready)      aw_ready="$aw_val" ;;
     ready_file) aw_ready_file="$aw_val" ;;
+    dir_problem) aw_dir_problem="$aw_val" ;;
   esac
 done < <("$repo/hooks/away-mode.sh" --where "$PWD" 2>/dev/null)
 case "$aw_state" in
@@ -534,7 +535,9 @@ case "$aw_state" in
            else
              row "away mode here" "$NO" "not supported here: $aw_reason"
            fi ;;
-  off)     if [ "$aw_ready" = 1 ]; then
+  off)     if [ -n "$aw_dir_problem" ]; then
+             row "away mode here" "$NO" "no file in the .local folder would count: $aw_dir_problem"
+           elif [ "$aw_ready" = 1 ]; then
              row "away mode here" " off  " "an absence is being prepared: ${aw_ready_file/#$HOME/$tilde}"
            else
              row "away mode here" " off  " "no absence file for ${PWD/#$HOME/$tilde}"

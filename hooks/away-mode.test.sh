@@ -307,6 +307,13 @@ absence "$tmp/dl"
 ln -s /nowhere/at/all "$tmp/dl/.local/.git"
 run "$tmp/dl" "$START"
 has "a dangling .git link in the folder, inside a git project" "does NOT count, because its folder is not part of the project's own checkout"
+# A bare repository in the folder has no .git entry to look for: git says
+# the folder is not part of the checkout.
+repo "$tmp/inbare" || exit 1
+git init -q --bare "$tmp/inbare/.local"
+printf 'Blocks: none\n' > "$tmp/inbare/.local/away-mode.md"
+run "$tmp/inbare" "$START"
+has "inside git, a bare repository at .local" "does NOT count, because its folder is not part of the project's own checkout"
 # In a directory below the checkout, that directory is a broken project of
 # its own, and the checkout's absence file is not its file.
 repo "$tmp/outer" || exit 1
@@ -321,6 +328,10 @@ silent "nor one whose .git is an empty folder" "$tmp/outer/hollow" "$START"
 is "and --where names the problem" "$("$H" --where "$tmp/outer/inner" | awk -F'\t' '$1 == "dir_problem" { print $2 }')" "this is a git project and git could not be asked about it"
 # A file nobody can read holds nothing that could be followed.
 if [ "$(id -u)" != 0 ]; then
+  mkdir -p "$tmp/closed/.local"
+  chmod 000 "$tmp/closed/.local"
+  is "a folder that cannot be read is named as a problem" "$("$H" --where "$tmp/closed" | awk -F'\t' '$1 == "dir_problem" { print $2 }')" "it cannot be read"
+  chmod 755 "$tmp/closed/.local"
   repo "$tmp/unread" || exit 1
   absence "$tmp/unread"
   chmod 000 "$tmp/unread/.local/away-mode.md"
@@ -345,6 +356,18 @@ mkdir -p "$tmp/bin-nogit"
 for tool in cat grep dirname basename readlink jq head sed tr wc cut; do ln -s "$(command -v "$tool")" "$tmp/bin-nogit/$tool"; done
 out="$(printf '%s' "$START" | PATH="$tmp/bin-nogit" CLAUDE_PROJECT_DIR="$tmp/plainbare" "$H" 2>/dev/null)"
 has "and without git on the path" "does NOT count, because its folder is a git repository of its own"
+
+# The hook with the core rules beside it and no rules for sub-agents: the
+# session is told, so that turning away mode on does not pass.
+rules_src="$("$H" --where "$tmp" | awk -F'\t' '$1 == "rules" { print $2 }')"
+mkdir -p "$tmp/nosub/hooks" "$tmp/nosub/away-mode/rules"
+cp "$H" "$tmp/nosub/hooks/away-mode.sh"
+cp "$rules_src/core.md" "$tmp/nosub/away-mode/rules/core.md"
+repo "$tmp/rs" || exit 1
+absence "$tmp/rs"
+out="$(printf '%s' "$START" | CLAUDE_PROJECT_DIR="$tmp/rs" "$tmp/nosub/hooks/away-mode.sh" 2>/dev/null)"
+has "sub-agent rules missing: session start says so" "away-mode hook: the rules for sub-agents were not found"
+has "and still prints the session's rules" "AWAY MODE IS ON"
 
 echo "=== a file reached through a link does not count ==="
 repo "$tmp/linkdir" || exit 1
@@ -532,7 +555,21 @@ absence "$tmp/arch"
 today="$(date +%Y-%m-%d)"
 is "the ended file's name carries the date" "$(where "$tmp/arch" ended_file)" "$tmp/arch/.local/away-mode-ended-$today.md"
 is "so does the return list's archive name" "$(where "$tmp/arch" return_archive)" "$tmp/arch/.local/away-mode-return-$today.md"
+is "no ended file yet: none is named" "$(where "$tmp/arch" ended_last)" ""
 : > "$tmp/arch/.local/away-mode-ended-$today.md"
+is "the ended file an off left behind is named" "$(where "$tmp/arch" ended_last)" "$tmp/arch/.local/away-mode-ended-$today.md"
+# One that git tracks is no evidence of an off, and of two that count the
+# newer one is named.
+repo "$tmp/ended" || exit 1
+mkdir -p "$tmp/ended/.local"
+printf 'Status: ENDED 2099-01-01 00:00. Not in force.\n' > "$tmp/ended/.local/away-mode-ended-2099-01-01.md"
+git -C "$tmp/ended" add -f .local/away-mode-ended-2099-01-01.md
+is "an ended file git tracks is not named" "$(where "$tmp/ended" ended_last)" ""
+: > "$tmp/ended/.local/away-mode-ended-2026-01-01.md"
+: > "$tmp/ended/.local/away-mode-ended-2026-02-01.md"
+touch -t 202601010000 "$tmp/ended/.local/away-mode-ended-2026-02-01.md"
+touch -t 202602010000 "$tmp/ended/.local/away-mode-ended-2026-01-01.md"
+is "of two that count, the one changed last" "$(where "$tmp/ended" ended_last)" "$tmp/ended/.local/away-mode-ended-2026-01-01.md"
 got="$(where "$tmp/arch" ended_file)"
 case "$got" in
   "$tmp/arch/.local/away-mode-ended-$today-"[0-9][0-9][0-9][0-9][0-9][0-9].md) pass "a name that a file has is passed over" ;;

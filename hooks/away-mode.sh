@@ -29,8 +29,8 @@
 #
 #   away-mode.sh --where [dir]
 #
-# prints where the absence file of the project at dir (default: the current
-# directory) lives and whether it is in force, one `key<TAB>value` per line.
+# prints where the absence file of the project at dir (default:
+# CLAUDE_PROJECT_DIR, else the current directory) lives and whether it is in force, one `key<TAB>value` per line.
 # The away-mode skill and bin/doctor read it, so the lookup exists once.
 
 FILE_NAME="away-mode.md"
@@ -145,6 +145,10 @@ folder_problem() {
     dir_code=link; dir_why="it is a symbolic link"
   elif [ -e "$local_dir" ] && [ ! -d "$local_dir" ]; then
     dir_code=notdir; dir_why="it is not a folder"
+  elif [ -d "$local_dir" ] && { [ ! -r "$local_dir" ] || [ ! -x "$local_dir" ]; }; then
+    # Nothing in it can be looked at, so the events find no file there and
+    # stay silent; --where says why for whoever is about to use the folder.
+    dir_code=closed; dir_why="it cannot be read"
   elif [ "$git_unsure" = 1 ]; then
     dir_code=unsure; dir_why="this is a git project and git could not be asked about it"
   elif [ "$in_git" = 1 ] && git -C "$root" ls-files -s -- ':(icase).local' 2>/dev/null |
@@ -248,6 +252,20 @@ free_name() {
   done
 }
 
+# last_ended: the newest away-mode-ended-*.md in the folder that counts, the
+# file an off leaves behind. Sets ended_last to its path, or to "". Called
+# before the three files are judged: it uses judge itself.
+last_ended() {
+  local f
+  ended_last=""
+  for f in "$local_dir"/away-mode-ended-*.md; do
+    [ -e "$f" ] || [ -L "$f" ] || continue
+    judge "${f##*/}"
+    [ "$state" = on ] || continue
+    if [ -z "$ended_last" ] || [ "$f" -nt "$ended_last" ]; then ended_last="$f"; fi
+  done
+}
+
 if [ "${1:-}" = "--where" ]; then
   locate "${2:-${CLAUDE_PROJECT_DIR:-$PWD}}"
   # The lines below are read as paths. One that holds a tab or a line break
@@ -257,7 +275,7 @@ if [ "${1:-}" = "--where" ]; then
   if [ "$path_bad" = 1 ]; then
     state=refused; why="the project's path holds a tab or a line break, which away mode does not support"
     ready=0; ready_why="$why"; list=refused; list_why="$why"; dir_why="$why"
-    local_dir=""; file=""; ready_path=""; list_path=""; ended_path=""; archive_path=""
+    local_dir=""; file=""; ready_path=""; list_path=""; ended_path=""; archive_path=""; ended_last=""
   else
     # Each of the three files answers for itself, and a name that no file has
     # answers too: where git still tracks it, a file written under it would
@@ -266,8 +284,9 @@ if [ "${1:-}" = "--where" ]; then
     folder_problem
     # No archive name is offered in a folder with a problem of its own:
     # nothing could be asked about a name there.
-    ended_path=""; archive_path=""
+    ended_path=""; archive_path=""; ended_last=""
     if [ -z "$dir_code" ]; then
+      last_ended
       free_name "away-mode-ended"; ended_path="$free"
       free_name "${RETURN_NAME%.md}"; archive_path="$free"
     fi
@@ -299,6 +318,7 @@ if [ "${1:-}" = "--where" ]; then
   printf 'return_list\t%s\n' "$(flat "$list_path")"
   printf 'return_list_state\t%s\n' "$list"
   printf 'return_list_reason\t%s\n' "$list_why"
+  printf 'ended_last\t%s\n' "$(flat "$ended_last")"
   printf 'ended_file\t%s\n' "$(flat "$ended_path")"
   printf 'return_archive\t%s\n' "$(flat "$archive_path")"
   printf 'rules\t%s\n' "$(flat "$rules_dir")"
@@ -422,6 +442,9 @@ case "$event" in
     if [ -z "$rules_dir" ] || [ ! -r "$rules_dir/core.md" ]; then
       echo "away-mode hook: the rules were not found beside the hook, so they were NOT loaded. Run bin/install from the clone the hook lives in."
       exit 0
+    fi
+    if [ ! -r "$rules_dir/subagent.md" ]; then
+      echo "away-mode hook: the rules for sub-agents were not found beside the hook, so a sub-agent would get none. Run bin/install from the clone the hook lives in."
     fi
     echo "Rules file: $(flat "$rules_dir/core.md")"
     echo

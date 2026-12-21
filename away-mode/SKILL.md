@@ -31,22 +31,26 @@ harnesses this repository reaches have none.
 
 Ask the hook; it is the one place that knows:
 
-    ~/.claude/hooks/away-mode.sh --where <project directory>
+    ~/.claude/hooks/away-mode.sh --where "<project directory>"
 
 That path is the link `bin/install` makes. If it is not there, the same file
 sits beside this skill in the clone: `../hooks/away-mode.sh` from this
 skill's own folder. Use whichever exists wherever this file names the hook.
 
-Always name the project directory. Without one the hook answers for the
-shell's current directory, which may by then be in another project. For the
-first call it is the directory this session started in. From then on it is
+Always name the project directory, in quotes: a path can hold spaces. Without
+one the hook answers for `CLAUDE_PROJECT_DIR`, which a session's shell does
+not have, and then for the shell's current directory, which may by then be
+in another project. For the first call it is the directory this session
+started in. From then on it is
 the parent of `dir` as that call printed it: use that one path in every
 later call, in the heartbeat's prompt, and wherever this file runs the hook.
 `--where` below means the command with that path.
 
-If the hook prints no `state` line, it did not answer: it is missing, or it
-failed. Nothing is known then. Wherever this file tests the state, take
-that for `refused`, with "the hook did not answer" as the reason.
+An answer is whole when it has a `state` line that reads `on`, `off` or
+`refused` and ends with the `rules` line. Anything less is no answer: the
+hook is missing, it failed, or its output was cut. Nothing is known then.
+Wherever this file tests the state, take that for `refused`, with "the hook
+did not answer" as the reason.
 
 It prints `key<TAB>value` lines:
 
@@ -58,6 +62,8 @@ It prints `key<TAB>value` lines:
   or why one written there would not;
 - `return_list` and `return_list_state`: the return list, and `none`, `ok`
   or `refused`, with a `return_list_reason`;
+- `ended_last`: the newest `away-mode-ended-*.md` file in the folder that
+  counts, which is the file an off leaves behind. Empty when there is none;
 - `ended_file` and `return_archive`: the name to give the absence file
   when it ends, and the name to give its return list afterwards. Each is a
   name that no file has and that git does not track, and is empty when the
@@ -215,7 +221,7 @@ are not.
 4. Rename `away-mode.ready.md` to `away-mode.md`.
 5. Run the hook the way a new session would, and read what it prints:
 
-       printf '{"hook_event_name":"SessionStart"}' | CLAUDE_PROJECT_DIR=<project directory> ~/.claude/hooks/away-mode.sh
+       printf '{"hook_event_name":"SessionStart"}' | CLAUDE_PROJECT_DIR="<project directory>" ~/.claude/hooks/away-mode.sh
 
    That is the rules block. It has to start with `AWAY MODE IS ON` and hold
    the nine numbered rules, with no line that starts with `away-mode hook:`.
@@ -226,8 +232,8 @@ are not.
 6. Read the absence file whole.
 7. Arm the heartbeat (next section) and confirm it with `CronList`. If it
    cannot be created, or `CronList` does not show it, nothing would wake
-   this session: rename the file back to `away-mode.ready.md`, say why and
-   stop.
+   this session: rename the file back to `away-mode.ready.md`, delete with
+   `CronDelete` any heartbeat you did create, say why and stop.
 8. Report in a few lines, without a question: on since when, the heartbeat's
    id and cadence, where the record is, the first pieces of the queue.
 
@@ -252,35 +258,41 @@ Code restores only the tasks `CronCreate` made.
 
   > AWAY HEARTBEAT (armed <date>, under "<the Status line>"). (1) Read the
   > clock with `date`, then ask the hook where things stand:
-  > `<hook> --where <project>`. Go by the first of these that applies.
-  > (a) The hook prints no `state` line, or the state is `refused`, or
-  > there is a `dir_problem`, or `return_list_state` is `refused`: the
-  > folder no longer counts. Do what the away-mode skill says under "When
-  > the folder stops counting", skip steps 2 to 6, do step 7 and end the
-  > turn. (b) The state is `off`: the absence file is gone. Look in the
-  > folder for a file named `away-mode-ended-` and a date whose `Status:`
-  > line reads `ENDED` with a time later than the one in the line above.
-  > If one is there, the human has turned away mode off: delete this
-  > heartbeat and stop. If none is, nothing shows that the human ended the
-  > absence: this is case (a). (c) The state is `on` and the file's
-  > `Status:` line is not the one above: this is another absence. Run the
-  > hook as a new session would, for `<project>`: what it prints has to
-  > pass the test of the on procedure's step 5, and if it does not, this is
-  > case (a). Read those rules and the whole file again, take your queue, your
+  > `<hook> --where "<project>"`. Go by the first of these that applies.
+  > (a) The answer is not whole (no `state` line reading `on`, `off` or
+  > `refused`, or no `rules` line at its end), or the state is `refused`,
+  > or there is a `dir_problem`: the folder no longer counts. Do what the
+  > away-mode skill says under "When the folder stops counting", skip steps
+  > 2 to 6, do step 7 and end the turn. (b) The state is `off`: the absence
+  > file is gone. If `ended_last` names a file whose `Status:` line reads
+  > `ENDED` with a time later than the one in the line above, the human
+  > has turned away mode off: delete this heartbeat and stop. If not,
+  > nothing shows that the human ended the absence: this is case (a).
+  > (c) The state is `on` and `return_list_state` is `refused`: this is
+  > case (a). (d) The state is `on` and the file's `Status:` line is not
+  > the one above: this is another absence. Run the hook as a new session
+  > would, for "<project>": what it prints has to pass the test of the on
+  > procedure's step 5, and if it does not, this is case (a). Read those rules and the whole file again, take your queue, your
   > standing goes and the place of the record from them alone, read that
   > record from its start, create the heartbeat again under the new line,
-  > confirm it with `CronList`, and only then delete this one.
-  > (2) Read the absence file again: it is the authority, and the human may
-  > have changed a standing go in it. Then read what is new in the record
-  > since your last heartbeat. (3) Look at your background agents and tasks:
+  > confirm it with `CronList`, and only then delete this one. (e) The
+  > state is `on`, the `Status:` line is the one above, and
+  > `return_list_state` is `ok` or `none`: go on. Anything else is case
+  > (a). (2) Read the absence file again: it is the authority, and the
+  > human may have changed a standing go in it. Then read what is new in
+  > the record since your last heartbeat. If the record is the return list
+  > and it reads `none` although this absence has recorded entries in it,
+  > the list was removed: start it again with a `FOR THE RETURN` entry
+  > that says so and when, so that the loss shows at the return. (3) Look at your background agents and tasks:
   > review what finished and start its next step. (4) Move the queue: if it
   > holds work that waits on nobody, something is running on it when this
   > turn ends. (5) Look at your return items: has anything unparked one.
   > (6) Write what changed to the record, and nothing when nothing changed.
   > (7) Run `CronList`. One heartbeat of yours has to be listed: the one
   > you created last, which after a replacement in this turn is the new
-  > one and not the one that woke you. If none is listed, create one. If
-  > that one was armed more than 25 days ago, create it again with today's
+  > one and not the one that woke you. If none is listed, create one and
+  > confirm it with `CronList`; if it cannot be created, record that as a
+  > return item, since nothing will wake you again. If that one was armed more than 25 days ago, create it again with today's
   > date, confirm the new one with `CronList`, and only then delete the
   > old one. If more than one is listed, delete all but the one you created
   > last. Do not end on a question.
@@ -305,22 +317,25 @@ Code restores only the tasks `CronCreate` made.
 ## The record
 
 Without the `ledger` block the record is the `return_list` file. Append one
-paragraph per entry with the shell (`>>`), each with the time from `date`,
-and rewrite nothing: a tool that writes the whole file back can drop an
-entry another session added.
+paragraph per entry with the shell (`>>`), each with the time from `date`
+and a number from the shell's `$RANDOM`, and rewrite nothing: a tool that
+writes the whole file back can drop an entry another session added.
 
-    AWAY DEFAULT 2026-03-02 14:10:05: <what you chose>. Why: <reason>. Undo: <how>.
+    AWAY DEFAULT 2026-03-02 14:10:05 #21877: <what you chose>. Why: <reason>. Undo: <how>.
 
-    FOR THE RETURN 2026-03-02 16:45:30: <the choice>. Options: <a>, <b>.
+    FOR THE RETURN 2026-03-02 16:45:30 #4051: <the choice>. Options: <a>, <b>.
     Recommendation: <which, and why>. Blocks: <what waits on it>.
 
-The tag with its time, to the second, is the entry's name. What the human
+The tag with its time and its number is the entry's name. What the human
 decides at the return is one more entry, which names the entry it settles,
 and an undo that has been carried out gets a line of its own:
 
-    VERDICT 2026-03-05 09:12:40 on AWAY DEFAULT 2026-03-02 14:10:05: <keep or undo, in the human's words>.
+    VERDICT 2026-03-05 09:12:40 on AWAY DEFAULT 2026-03-02 14:10:05 #21877: <keep or undo, in the human's words>.
 
-    UNDONE 2026-03-05 09:20:11: AWAY DEFAULT 2026-03-02 14:10:05.
+    UNDONE 2026-03-05 09:20:11: AWAY DEFAULT 2026-03-02 14:10:05 #21877.
+
+Should two entries ever share a name, a verdict also quotes the first words
+of the one it settles.
 
 With the `ledger` block the same two texts are Director entries, on your own
 workstream: a `decision` for a default, an `open-item` at risk `escalate`
@@ -342,6 +357,10 @@ holds from then on:
 - end each turn with one line, `AWAY MODE NO LONGER COUNTS since <time>:
   <reason>`, and say it first at the return.
 
+In the last of those cases, the absence file gone with nothing else wrong,
+the folder itself is not in doubt: at the return, a return list that still
+counts is read as usual.
+
 Return and off each start by asking `--where`, and each says what it does
 in this case.
 
@@ -357,7 +376,9 @@ hook still refuses the question tool: ask in plain text.
    the reason, and in the steps below read nothing in that folder and write
    nothing there. With a ledger the steps still apply to the log. Without
    one, what you can give is what this session remembers: say that it is
-   only that.
+   only that. If the state is `off`, say first that the absence file is
+   gone, and whether `ended_last` shows that away mode was turned off. The
+   return list answers for itself in the next step.
 2. Read the whole record: every `AWAY DEFAULT` and every `FOR THE RETURN`,
    and every `VERDICT` and `UNDONE` an earlier return left. An entry that
    a `VERDICT` names is settled: list it as settled, and do not ask about
@@ -366,6 +387,8 @@ hook still refuses the question tool: ask in plain text.
    `none`: no return list was found. Say that: it does not show that
    nothing was recorded. With a ledger, `director render` lists the entries
    and the two tags find them; read each one in full with `director show`.
+   There, an entry that has left the digest is settled, and a default that
+   is still listed has no verdict yet or an undo still owed.
 3. Check the entries. A default without an undo, or a tag that is not at
    the start, is a gap: say so in the brief, and append a correction rather
    than editing the entry.
@@ -382,10 +405,14 @@ hook still refuses the question tool: ask in plain text.
    supersedes it (`--refs` with the default's id), and the answer to a
    return item is a decision, after which the open item is resolved. Both
    then leave the log's digest, so a later absence does not find them
-   again. Carry out the undos, those an earlier return left owing
+   again. For a verdict to undo, carry the undo out first and record the
+   decision after it: until then the default stays in the digest, where a
+   later return finds the undo still owed. Carry out the undos, those an earlier return left owing
    included, and record each as `UNDONE` once it is done.
 7. If the human stops before the end, list what has no verdict yet. Those
-   entries stay open.
+   entries stay open, and the list stays where it is. Once every entry is
+   settled and away mode is off, rename the list to the `return_archive`
+   path, as the last steps of off do.
 
 ## Off
 
@@ -425,11 +452,14 @@ Only when the human says so in their own message at the terminal.
    in the ended file and in the record, and a later session reads neither by
    itself: tell the human so, and where they could put it if later sessions
    should have it (the project's own instructions file, or the ledger).
-8. Run `--where` once more. If `return_list_state` is `ok`, rename the list
-   to the `return_archive` path it prints, with `mv -n`: the next absence
-   starts its own. If that key is empty, or the state is `refused`, leave
-   the list where it is and tell the human. With `none`, or with a ledger,
-   there is nothing to rename.
+8. Run `--where` once more. If `return_list_state` is `ok` and every entry
+   in the list is settled, rename the list to the `return_archive` path it
+   prints, with `mv -n`: the next absence starts its own. If entries are
+   still open, leave the list where it is and tell the human: a return can
+   still settle them there, and the next absence does not start while the
+   list is in the way. If that key is empty, or the state is `refused`,
+   leave the list where it is and tell the human. With `none`, or with a
+   ledger, there is nothing to rename.
 9. Report: off since when, and what in the record still has no verdict.
 
 ## Not in this version
