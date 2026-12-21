@@ -32,7 +32,7 @@ project's own statement of it. For example:]
 - No remote branch deleted. No data deleted.
 - Nothing that spends money.
 
-Why: rule 3 says "the risk line". This list is what that means here, so that
+Why: the rules speak of "the risk line". This list is what that means here, so that
 no session has to interpret it in the middle of the night.
 
 ## Standing goes

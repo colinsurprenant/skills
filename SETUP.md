@@ -449,8 +449,8 @@ home directory spelled out and the path in quotes of its own. A project's own
     ]
 
 Claude Code normally picks up edits to hooks in a settings file while it
-runs. A session that does not have them, which the skill's rehearsal shows,
-needs a relaunch. What each entry does while an absence file is in force:
+runs. A session that does not have them needs a relaunch: `/hooks` lists
+what a session has. What each entry does while an absence file is in force:
 
 - `SessionStart` prints the rules at a new session, after a resume, after
   `/clear` and after a compaction. Leave its matcher out: a matcher that
@@ -559,9 +559,10 @@ which usually costs that run one extra turn.
 
 ### Not in this version
 
-A stall check between sessions, an outage watcher, a digest, turning away
-mode on or off by remote message, and a usage budget. A project with its own
-procedure for one of these writes it into its absence file.
+A stall check between sessions, an outage watcher, a digest and a usage
+budget. A project with its own procedure for one of these writes it into its
+absence file. Turning away mode on or off by remote message is not in this
+version either, and no absence file can add it.
 
 ## Optional: delegate-build review lanes
 

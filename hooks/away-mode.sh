@@ -131,21 +131,26 @@ folder_problem() {
     dir_code=notdir; dir_why="it is not a folder"
   elif [ "$git_unsure" = 1 ]; then
     dir_code=unsure; dir_why="this is a git project and git could not be asked about it"
+  elif [ "$in_git" = 1 ] && git -C "$root" ls-files -s -- ':(icase).local' 2>/dev/null | grep -q '^160000 '; then
+    # Recorded as a submodule, whether the folder is there yet or not and
+    # with or without a repository in it: the index holds the folder as one
+    # entry and says nothing of its files.
+    dir_code=foreign; dir_why="it is not part of the project's own checkout (a submodule or a nested repository)"
   elif [ ! -d "$local_dir" ]; then
     :
   elif [ "$in_git" = 1 ]; then
-    # A folder that is a repository of its own (a submodule, a nested clone)
-    # keeps its files out of this checkout's index, tracked or not.
+    # A folder that is a repository of its own (a nested clone) keeps its
+    # files out of this checkout's index, tracked or not.
     if [ "$(git -C "$local_dir" rev-parse --show-toplevel 2>/dev/null)" != "$root" ]; then
       dir_code=foreign; dir_why="it is not part of the project's own checkout (a submodule or a nested repository)"
-    elif git -C "$root" ls-files -s -- ':(icase).local' 2>/dev/null | grep -q '^160000 '; then
-      # Recorded as a submodule, with or without a repository in it yet: the
-      # index holds the folder as one entry and says nothing of its files.
-      dir_code=foreign; dir_why="it is not part of the project's own checkout (a submodule or a nested repository)"
     fi
-  elif [ -e "$local_dir/.git" ] || [ -L "$local_dir/.git" ] || git -C "$local_dir" rev-parse --git-dir >/dev/null 2>&1; then
+  elif [ -e "$local_dir/.git" ] || [ -L "$local_dir/.git" ] ||
+       { [ -f "$local_dir/HEAD" ] && [ -d "$local_dir/objects" ] && [ -d "$local_dir/refs" ]; } ||
+       git -C "$local_dir" rev-parse --git-dir >/dev/null 2>&1; then
     # Outside git nothing says where a file came from, except a folder that
-    # is itself a repository, bare or not: its files came with it.
+    # is itself a repository, bare or not: its files came with it. The look
+    # of a bare repository is tested by hand too, for when git is not there
+    # to ask.
     dir_code=clone; dir_why="it is a git repository of its own"
   fi
 }
@@ -193,7 +198,7 @@ if [ "${1:-}" = "--where" ]; then
   case "$local_dir" in *[$ctl]*) path_bad=1 ;; esac
   if [ "$path_bad" = 1 ]; then
     state=refused; why="the project's path holds a tab or a line break, which away mode does not support"
-    ready=0; ready_why="$why"; list=refused; list_why="$why"; dir_why="$why"
+    ready=0; ready_why="$why"; list=refused; list_why="$why"; dir_why="$why"; name_why="$why"
     local_dir=""; file=""; ready_path=""; list_path=""
   else
     judge "$READY_NAME"; ready=0; [ "$state" = on ] && ready=1; ready_why="$why"
@@ -202,12 +207,19 @@ if [ "${1:-}" = "--where" ]; then
     list_why="$why"
     judge "$FILE_NAME"
     # What would keep a file in the folder from counting, known before one is
-    # written there: the folder itself, or a name git still tracks although
-    # the file is gone from disk.
+    # written there. dir_problem is the folder itself. name_problem is a file
+    # name git still tracks although the file is gone from disk: it matters
+    # to whoever is about to write a file, and says nothing against a file
+    # that is there and counts.
     folder_problem
-    if [ -z "$dir_why" ] && [ "$in_git" = 1 ] &&
-       [ -n "$(git -C "$root" ls-files -- ":(icase).local/$FILE_NAME" ":(icase).local/$READY_NAME" ":(icase).local/$RETURN_NAME" 2>/dev/null | head -n 1)" ]; then
-      dir_why="git tracks one of the file names used there, so a file written under it would be tracked"
+    name_why=""
+    if [ "$in_git" = 1 ]; then
+      tracked="$(git -C "$root" ls-files -- ":(icase).local/$FILE_NAME" ":(icase).local/$READY_NAME" ":(icase).local/$RETURN_NAME" 2>/dev/null)"
+      if [ $? -ne 0 ]; then
+        name_why="git could not say whether it tracks the file names used there"
+      elif [ -n "$tracked" ]; then
+        name_why="git tracks one of the file names used there, so a file written under it would be tracked"
+      fi
     fi
     ready_path="$local_dir/$READY_NAME"; list_path="$local_dir/$RETURN_NAME"
   fi
@@ -215,6 +227,7 @@ if [ "${1:-}" = "--where" ]; then
   printf 'reason\t%s\n' "$why"
   printf 'dir\t%s\n' "$(flat "$local_dir")"
   printf 'dir_problem\t%s\n' "$dir_why"
+  printf 'name_problem\t%s\n' "$name_why"
   printf 'file\t%s\n' "$(flat "$file")"
   printf 'ready_file\t%s\n' "$(flat "$ready_path")"
   printf 'ready\t%s\n' "$ready"
@@ -399,7 +412,7 @@ case "$event" in
       { decision: "block",
         reason: (
           "No wake is armed. Away mode is on and this session has no scheduled task and no background task in flight, so nothing brings it back after this turn (rule 8). "
-          + "Arm the heartbeat now: one recurring scheduled task at the cadence the absence file gives, once a day when the queue is empty. The away-mode skill has its prompt under \"The heartbeat\". Then end the turn. "
+          + "Arm the heartbeat now: one recurring scheduled task at the cadence the absence file gives for the state of your queue. The away-mode skill has its prompt under \"The heartbeat\". Then end the turn. "
           + "Absence file: " + $file + ". Rules: " + $rules + ".") }'
     ;;
 esac

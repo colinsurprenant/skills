@@ -303,6 +303,11 @@ git init -q --bare "$tmp/plainbare/.local"
 printf 'Blocks: none\n' > "$tmp/plainbare/.local/away-mode.md"
 run "$tmp/plainbare" "$START"
 has "outside git, a bare repository at .local" "does NOT count, because its folder is a git repository of its own"
+# The same with no git to ask: the folder's look says enough.
+mkdir -p "$tmp/bin-nogit"
+for tool in cat grep dirname basename readlink jq head sed tr wc cut; do ln -s "$(command -v "$tool")" "$tmp/bin-nogit/$tool"; done
+out="$(printf '%s' "$START" | PATH="$tmp/bin-nogit" CLAUDE_PROJECT_DIR="$tmp/plainbare" "$H" 2>/dev/null)"
+has "and without git on the path" "does NOT count, because its folder is a git repository of its own"
 
 echo "=== a file reached through a link does not count ==="
 repo "$tmp/linkdir" || exit 1
@@ -459,7 +464,14 @@ is "a folder that would do: no problem named" "$(where "$tmp/on" dir_problem)" "
 # Tracked names whose files are gone from disk: a file written there would
 # be tracked, so prepare is told before it writes.
 rm "$tmp/prep/.local/away-mode.ready.md" "$tmp/prep/.local/away-mode-return.md"
-is "a name git still tracks is a problem though the file is gone" "$(where "$tmp/prep" dir_problem)" "git tracks one of the file names used there, so a file written under it would be tracked"
+is "a name git still tracks is a problem though the file is gone" "$(where "$tmp/prep" name_problem)" "git tracks one of the file names used there, so a file written under it would be tracked"
+is "it is not a problem with the folder" "$(where "$tmp/prep" dir_problem)" ""
+absence "$tmp/prep"
+is "and a file in force there still counts, so that off can end it" "$(where "$tmp/prep" state)" on
+# The index records .local as a submodule and the folder is not there yet.
+repo "$tmp/gitlink-empty" || exit 1
+git -C "$tmp/gitlink-empty" update-index --add --cacheinfo 160000,0123456789012345678901234567890123456789,.local
+is "a folder still to be made, recorded as a submodule, is a problem" "$(where "$tmp/gitlink-empty" dir_problem)" "it is not part of the project's own checkout (a submodule or a nested repository)"
 is "a linked folder is named as a problem" "$(where "$tmp/linkdir" dir_problem)" "it is a symbolic link"
 is "so is a folder that is a repository of its own" "$(where "$tmp/nested" dir_problem)" "it is not part of the project's own checkout (a submodule or a nested repository)"
 is "and a folder that is a clone, outside git" "$(where "$tmp/plainclone" dir_problem)" "it is a git repository of its own"
@@ -528,6 +540,8 @@ if command -v node >/dev/null 2>&1 && [ -r "$CP" ]; then
   is "so does the hook right before a pipe, with no space" "$(fact away_hooks)" "Stop"
   stop "{\"type\":\"command\",\"command\":\"$P;\"}"
   is "and right before a semicolon" "$(fact away_hooks)" "Stop"
+  stop "{\"type\":\"command\",\"command\":\"$P>/dev/null\"}"
+  is "and right before a redirection" "$(fact away_hooks)" "Stop"
   stop "{\"type\":\"command\",\"command\":\"/bin/bash\",\"args\":[\"$P\"]}"
   is "the exec form with a shell in front counts" "$(fact away_hooks)" "Stop"
   stop "{\"type\":\"command\",\"command\":\"$P\",\"args\":[]}"
