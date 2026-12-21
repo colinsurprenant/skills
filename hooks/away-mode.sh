@@ -87,9 +87,11 @@ physical() {
 # for it) and git_unsure (1 when this looks like a git project and git did
 # not answer). Where the repository's git directory is the main checkout's
 # own .git folder, the root is that main checkout, so that every worktree
-# sees the same file. A submodule, a worktree of a bare repository and a
-# repository with a separate git directory give no way to name a main
-# checkout from a worktree: there the worktree's own top level is the root.
+# sees the same file. A worktree of a bare repository, and one of a
+# repository whose git directory is kept somewhere else (as a submodule's
+# usually is), give no way to name a main checkout: there the worktree's own
+# top level is the root. A submodule that keeps its own .git folder is an
+# ordinary repository here.
 locate() {
   local start top common cand
   if physical "$1"; then start="$phys"; else start="$1"; fi
@@ -241,8 +243,13 @@ if [ "${1:-}" = "--where" ]; then
     # not count, so whoever is about to write one is told here. The folder's
     # own problem, known before anything is written there, is dir_problem.
     folder_problem
-    free_name "away-mode-ended"; ended_path="$free"
-    free_name "${RETURN_NAME%.md}"; archive_path="$free"
+    # No archive name is offered in a folder with a problem of its own:
+    # nothing could be asked about a name there.
+    ended_path=""; archive_path=""
+    if [ -z "$dir_code" ]; then
+      free_name "away-mode-ended"; ended_path="$free"
+      free_name "${RETURN_NAME%.md}"; archive_path="$free"
+    fi
     judge "$READY_NAME"; ready=0; [ "$state" = on ] && ready=1; ready_why="$why"
     if [ "$state" = off ]; then unwritten "$READY_NAME"; ready_why="$gone_why"; fi
     judge "$RETURN_NAME"

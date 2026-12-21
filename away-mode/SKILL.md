@@ -50,14 +50,14 @@ It prints `key<TAB>value` lines:
 - `ended_file` and `return_archive`: the name to give the absence file
   when it ends, and the name to give its return list afterwards. Each is a
   name that no file has and that git does not track, and is empty when the
-  hook found none;
+  hook found none or the folder has a `dir_problem`;
 - `rules`: the folder of the rules text.
 
 In the usual git layout the folder is `.local/` at the root of the project's
 main checkout, so every worktree sees the same file. A worktree of a bare
-repository, of a submodule or of a repository with a separate git directory
-has its own. Outside git the folder is under the directory the session
-started in. The file has three names: `away-mode.ready.md` while being
+repository, or of a repository whose git directory is kept somewhere else,
+as a submodule's usually is, has its own. Outside git the folder is under
+the directory the session started in. The file has three names: `away-mode.ready.md` while being
 prepared, `away-mode.md` in force, `away-mode-ended-<date>.md` afterwards.
 
 The hook counts a file only when it is a regular file, in a real `.local`
@@ -103,10 +103,13 @@ absence file is decided by a session alone.
    set, no scheduled task fires, one that `CronList` still shows included,
    and nothing would wake the session. If it is set, say so and stop.
 4. Create the folder (`dir`) if it is not there. In a git project, make sure
-   git ignores it: in the main checkout, `git check-ignore -q .local/`. If it
-   does not, add the line `.local/` to the `info/exclude` file under
-   `git rev-parse --git-common-dir`. That file is local and is never
-   committed. Outside git there is nothing to ignore. Tell the human one
+   git ignores it. Ask from the directory that holds the folder, the parent
+   of `dir`: it is the main checkout in the usual layout and the worktree
+   itself in the others. `git -C <that directory> check-ignore -q .local/`.
+   If it does not, add the line `.local/` to the `info/exclude` file under
+   what `git -C <that directory> rev-parse --git-common-dir` prints (an
+   answer that is not an absolute path starts at that directory). That file
+   is local and is never committed. Outside git there is nothing to ignore. Tell the human one
    thing about an ignored file: git replaces it without asking when a
    checkout brings a tracked file of the same name. A branch that tracks
    `.local/away-mode.md` would do that to the absence file, and the hook

@@ -389,8 +389,9 @@ The parts:
   checkout, is the switch. Away mode is on for that project while the file
   exists. It holds the risk line, the standing goes, the queue and the
   cadence for one absence. In the usual git layout a worktree of the project
-  sees the same file; a worktree of a bare repository, of a submodule or of
-  a repository with a separate git directory has its own. Outside git the
+  sees the same file; a worktree of a bare repository, or of a repository
+  whose git directory is kept somewhere else (as a submodule's usually is),
+  has its own. Outside git the
   folder is under the directory the session started in.
 - **The hook**, `hooks/away-mode.sh`, prints the rules into a session while
   the file exists, and prints nothing otherwise, so the feature costs no

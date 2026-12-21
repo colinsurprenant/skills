@@ -511,7 +511,8 @@ esac
 # a worktree on another branch: the folder's own checkout is the one asked.
 : > "$tmp/arch/.local/away-mode-return-$today.md"
 git -C "$tmp/arch" add -f ".local/away-mode-return-$today.md"
-git -C "$tmp/arch" commit -q -m "a tracked archive name"
+git -C "$tmp/arch" -c user.name=test -c user.email=test@example.invalid -c commit.gpgsign=false \
+  commit -q -m "a tracked archive name"
 git -C "$tmp/arch" worktree add -q "$tmp/arch-wt" -b arch-wt HEAD~1 2>/dev/null
 rm "$tmp/arch/.local/away-mode-return-$today.md"
 got="$(where "$tmp/arch-wt" return_archive)"
@@ -524,6 +525,7 @@ repo "$tmp/gitlink-empty" || exit 1
 git -C "$tmp/gitlink-empty" update-index --add --cacheinfo 160000,0123456789012345678901234567890123456789,.local
 is "a folder still to be made, recorded as a submodule, is a problem" "$(where "$tmp/gitlink-empty" dir_problem)" "it is not part of the project's own checkout (a submodule or a nested repository)"
 is "a linked folder is named as a problem" "$(where "$tmp/linkdir" dir_problem)" "it is a symbolic link"
+is "and no archive name is offered in a folder with a problem" "$(where "$tmp/linkdir" ended_file)$(where "$tmp/linkdir" return_archive)" ""
 is "so is a folder that is a repository of its own" "$(where "$tmp/nested" dir_problem)" "it is not part of the project's own checkout (a submodule or a nested repository)"
 is "and a folder that is a clone, outside git" "$(where "$tmp/plainclone" dir_problem)" "it is a git repository of its own"
 is "no directory given: the current one" "$(cd "$tmp/plain" && "$H" --where | awk -F'\t' '$1 == "state" { print $2 }')" on
