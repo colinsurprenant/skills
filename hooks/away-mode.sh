@@ -75,6 +75,19 @@ under_dotgit() {
   done
 }
 
+# marker_between <dir> <top>: true when a directory from dir up to top, top
+# itself left out, holds a .git entry. Git skips one it cannot use (a
+# dangling link, an empty folder) and answers for the checkout around it,
+# which is not the project that directory is in.
+marker_between() {
+  local d="$1"
+  while [ ! "$d" -ef "$2" ] && [ "$d" != / ] && [ "$d" != . ] && [ -n "$d" ]; do
+    { [ -e "$d/.git" ] || [ -L "$d/.git" ]; } && return 0
+    d="$(dirname "$d")"
+  done
+  return 1
+}
+
 # physical <dir>: sets phys to the directory's physical path, and fails when
 # it cannot be entered. The "x" keeps a line break at the end of a name from
 # going with the one a command substitution drops.
@@ -102,7 +115,8 @@ locate() {
   root="$start"; in_git=0; git_unsure=0
   if [ "$path_bad" = 1 ]; then
     :
-  elif command -v git >/dev/null 2>&1 && top="$(git -C "$start" rev-parse --show-toplevel 2>/dev/null)" && [ -n "$top" ]; then
+  elif command -v git >/dev/null 2>&1 && top="$(git -C "$start" rev-parse --show-toplevel 2>/dev/null)" && [ -n "$top" ] &&
+       ! marker_between "$start" "$top"; then
     in_git=1; root="$top"
     # Asked from the top level, the answer is ".git" or an absolute path.
     common="$(git -C "$top" rev-parse --git-common-dir 2>/dev/null)"
@@ -144,8 +158,11 @@ folder_problem() {
     :
   elif [ "$in_git" = 1 ]; then
     # A folder that is a repository of its own (a nested clone) keeps its
-    # files out of this checkout's index, tracked or not.
-    if [ "$(git -C "$local_dir" rev-parse --show-toplevel 2>/dev/null)" != "$root" ]; then
+    # files out of this checkout's index, tracked or not. So does one with a
+    # .git entry git cannot use, which git would answer for as if it were
+    # part of the checkout around it.
+    if [ -e "$local_dir/.git" ] || [ -L "$local_dir/.git" ] ||
+       [ "$(git -C "$local_dir" rev-parse --show-toplevel 2>/dev/null)" != "$root" ]; then
       dir_code=foreign; dir_why="it is not part of the project's own checkout (a submodule or a nested repository)"
     fi
   elif [ -e "$local_dir/.git" ] || [ -L "$local_dir/.git" ] ||
@@ -178,6 +195,10 @@ judge() {
   esac
   if [ -L "$path" ] || [ ! -f "$path" ]; then
     why="it is not a regular file"
+  elif [ ! -r "$path" ]; then
+    # Nothing in a file that cannot be read can be followed, so it switches
+    # nothing on, at the events and for --where alike.
+    why="it cannot be read"
   elif [ "$dir_code" = unsure ]; then
     why="this is a git project and git could not be asked whether it tracks the file"
   elif [ "$in_git" = 1 ]; then

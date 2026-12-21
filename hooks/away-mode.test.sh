@@ -300,6 +300,34 @@ absence "$tmp/gitlink"
 git -C "$tmp/gitlink" update-index --add --cacheinfo 160000,0123456789012345678901234567890123456789,.local
 run "$tmp/gitlink" "$START"
 has "a folder the index records as a submodule" "does NOT count, because its folder is not part of the project's own checkout"
+# A .git entry git cannot use: git skips it and answers for the checkout
+# around it. In the folder, the folder is not the project's own.
+repo "$tmp/dl" || exit 1
+absence "$tmp/dl"
+ln -s /nowhere/at/all "$tmp/dl/.local/.git"
+run "$tmp/dl" "$START"
+has "a dangling .git link in the folder, inside a git project" "does NOT count, because its folder is not part of the project's own checkout"
+# In a directory below the checkout, that directory is a broken project of
+# its own, and the checkout's absence file is not its file.
+repo "$tmp/outer" || exit 1
+absence "$tmp/outer"
+mkdir -p "$tmp/outer/sub" "$tmp/outer/inner/deep" "$tmp/outer/hollow/.git"
+ln -s /nowhere/at/all "$tmp/outer/inner/.git"
+run "$tmp/outer/sub" "$START"
+has "a plain directory below the checkout sees the project's file" "AWAY MODE IS ON"
+silent "a broken project below it does not" "$tmp/outer/inner" "$START"
+silent "nor does a directory inside that broken project" "$tmp/outer/inner/deep" "$START"
+silent "nor one whose .git is an empty folder" "$tmp/outer/hollow" "$START"
+is "and --where names the problem" "$("$H" --where "$tmp/outer/inner" | awk -F'\t' '$1 == "dir_problem" { print $2 }')" "this is a git project and git could not be asked about it"
+# A file nobody can read holds nothing that could be followed.
+if [ "$(id -u)" != 0 ]; then
+  repo "$tmp/unread" || exit 1
+  absence "$tmp/unread"
+  chmod 000 "$tmp/unread/.local/away-mode.md"
+  run "$tmp/unread" "$START"
+  has "an absence file that cannot be read" "does NOT count, because it cannot be read"
+  chmod 644 "$tmp/unread/.local/away-mode.md"
+fi
 # A submodule recorded further down, under the folder, is another matter.
 repo "$tmp/sub-below" || exit 1
 absence "$tmp/sub-below"
