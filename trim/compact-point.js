@@ -132,7 +132,7 @@ function pointFor(window, pct) {
 // event, or from a file with a longer name.
 function hookGroups(settings, event, file) {
   const groups = settings.hooks && Array.isArray(settings.hooks[event]) ? settings.hooks[event] : [];
-  const word = new RegExp(`(^|[/\\s])${file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s|$)`);
+  const word = new RegExp(`(^|[/\\s])${file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s|$|[;|&)<>])`);
   return groups.filter((g) => g && Array.isArray(g.hooks) && g.hooks.some((h) => h
     && (h.type == null || h.type === 'command')
     && typeof h.command === 'string'

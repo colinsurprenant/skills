@@ -131,10 +131,12 @@ folder_problem() {
     dir_code=notdir; dir_why="it is not a folder"
   elif [ "$git_unsure" = 1 ]; then
     dir_code=unsure; dir_why="this is a git project and git could not be asked about it"
-  elif [ "$in_git" = 1 ] && git -C "$root" ls-files -s -- ':(icase).local' 2>/dev/null | grep -q '^160000 '; then
-    # Recorded as a submodule, whether the folder is there yet or not and
-    # with or without a repository in it: the index holds the folder as one
-    # entry and says nothing of its files.
+  elif [ "$in_git" = 1 ] && git -C "$root" ls-files -s -- ':(icase).local' 2>/dev/null |
+       grep -q -i -E "^160000 [0-9a-f]+ [0-9]${tab}\.local\$"; then
+    # The folder itself recorded as a submodule, whether it is there yet or
+    # not and with or without a repository in it: the index holds it as one
+    # entry and says nothing of its files. A submodule further down, under
+    # the folder, says nothing against the folder.
     dir_code=foreign; dir_why="it is not part of the project's own checkout (a submodule or a nested repository)"
   elif [ ! -d "$local_dir" ]; then
     :
@@ -190,6 +192,39 @@ judge() {
   fi
 }
 
+# unwritten <file name>: for a name in the folder that no file has, what
+# would keep a file written under it from counting. Sets gone_why, to ""
+# when nothing would. Only --where asks, for whoever is about to write
+# there: at the events a file that is not there switches nothing on. A
+# folder with a problem of its own is reported as that, and not here.
+unwritten() {
+  local rc
+  gone_why=""
+  [ "$in_git" = 1 ] && [ -z "$dir_code" ] || return 0
+  git -C "$root" ls-files --error-unmatch -- ":(icase).local/$1" >/dev/null 2>&1; rc=$?
+  case "$rc" in
+    0) gone_why="no file is there, and git tracks that name, so a file written under it would be tracked" ;;
+    1) ;;
+    *) gone_why="no file is there, and git could not say whether it tracks that name" ;;
+  esac
+}
+
+# free_name <stem>: <stem>-<date>.md in the folder, with the time and then a
+# number added until the name is one that no file has and git does not
+# track. Sets free to its path, or to "" when none of them is free.
+free_name() {
+  local stem="$1" day clock cand
+  free=""
+  day="$(date +%Y-%m-%d)"; clock="$(date +%H%M%S)"
+  for cand in "$stem-$day" "$stem-$day-$clock" "$stem-$day-$clock-2" "$stem-$day-$clock-3"; do
+    if [ -e "$local_dir/$cand.md" ] || [ -L "$local_dir/$cand.md" ]; then continue; fi
+    unwritten "$cand.md"
+    [ -n "$gone_why" ] && continue
+    free="$local_dir/$cand.md"
+    return 0
+  done
+}
+
 if [ "${1:-}" = "--where" ]; then
   locate "${2:-${CLAUDE_PROJECT_DIR:-$PWD}}"
   # The lines below are read as paths. One that holds a tab or a line break
@@ -198,36 +233,37 @@ if [ "${1:-}" = "--where" ]; then
   case "$local_dir" in *[$ctl]*) path_bad=1 ;; esac
   if [ "$path_bad" = 1 ]; then
     state=refused; why="the project's path holds a tab or a line break, which away mode does not support"
-    ready=0; ready_why="$why"; list=refused; list_why="$why"; dir_why="$why"; name_why="$why"
-    local_dir=""; file=""; ready_path=""; list_path=""
+    ready=0; ready_why="$why"; list=refused; list_why="$why"; dir_why="$why"
+    local_dir=""; file=""; ready_path=""; list_path=""; ended_path=""; archive_path=""
   else
+    # Each of the three files answers for itself, and a name that no file has
+    # answers too: where git still tracks it, a file written under it would
+    # not count, so whoever is about to write one is told here. The folder's
+    # own problem, known before anything is written there, is dir_problem.
+    folder_problem
+    free_name "away-mode-ended"; ended_path="$free"
+    free_name "${RETURN_NAME%.md}"; archive_path="$free"
     judge "$READY_NAME"; ready=0; [ "$state" = on ] && ready=1; ready_why="$why"
+    if [ "$state" = off ]; then unwritten "$READY_NAME"; ready_why="$gone_why"; fi
     judge "$RETURN_NAME"
     case "$state" in off) list=none ;; on) list=ok ;; *) list=refused ;; esac
     list_why="$why"
-    judge "$FILE_NAME"
-    # What would keep a file in the folder from counting, known before one is
-    # written there. dir_problem is the folder itself. name_problem is a file
-    # name git still tracks although the file is gone from disk: it matters
-    # to whoever is about to write a file, and says nothing against a file
-    # that is there and counts.
-    folder_problem
-    name_why=""
-    if [ "$in_git" = 1 ]; then
-      tracked="$(git -C "$root" ls-files -- ":(icase).local/$FILE_NAME" ":(icase).local/$READY_NAME" ":(icase).local/$RETURN_NAME" 2>/dev/null)"
-      if [ $? -ne 0 ]; then
-        name_why="git could not say whether it tracks the file names used there"
-      elif [ -n "$tracked" ]; then
-        name_why="git tracks one of the file names used there, so a file written under it would be tracked"
-      fi
+    if [ "$state" = off ]; then
+      unwritten "$RETURN_NAME"
+      if [ -n "$gone_why" ]; then list=refused; list_why="$gone_why"; fi
     fi
+    judge "$FILE_NAME"
+    if [ "$state" = off ]; then
+      unwritten "$FILE_NAME"
+      if [ -n "$gone_why" ]; then state=refused; why="$gone_why"; fi
+    fi
+    folder_problem
     ready_path="$local_dir/$READY_NAME"; list_path="$local_dir/$RETURN_NAME"
   fi
   printf 'state\t%s\n' "$state"
   printf 'reason\t%s\n' "$why"
   printf 'dir\t%s\n' "$(flat "$local_dir")"
   printf 'dir_problem\t%s\n' "$dir_why"
-  printf 'name_problem\t%s\n' "$name_why"
   printf 'file\t%s\n' "$(flat "$file")"
   printf 'ready_file\t%s\n' "$(flat "$ready_path")"
   printf 'ready\t%s\n' "$ready"
@@ -235,6 +271,8 @@ if [ "${1:-}" = "--where" ]; then
   printf 'return_list\t%s\n' "$(flat "$list_path")"
   printf 'return_list_state\t%s\n' "$list"
   printf 'return_list_reason\t%s\n' "$list_why"
+  printf 'ended_file\t%s\n' "$(flat "$ended_path")"
+  printf 'return_archive\t%s\n' "$(flat "$archive_path")"
   printf 'rules\t%s\n' "$(flat "$rules_dir")"
   exit 0
 fi

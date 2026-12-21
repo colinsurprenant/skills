@@ -297,6 +297,12 @@ absence "$tmp/gitlink"
 git -C "$tmp/gitlink" update-index --add --cacheinfo 160000,0123456789012345678901234567890123456789,.local
 run "$tmp/gitlink" "$START"
 has "a folder the index records as a submodule" "does NOT count, because its folder is not part of the project's own checkout"
+# A submodule recorded further down, under the folder, is another matter.
+repo "$tmp/sub-below" || exit 1
+absence "$tmp/sub-below"
+git -C "$tmp/sub-below" update-index --add --cacheinfo 160000,0123456789012345678901234567890123456789,.local/vendor
+run "$tmp/sub-below" "$START"
+has "a submodule under the folder says nothing against the folder" "AWAY MODE IS ON"
 # A bare repository has no .git entry and no work tree, and is one all the same.
 mkdir -p "$tmp/plainbare"
 git init -q --bare "$tmp/plainbare/.local"
@@ -464,10 +470,55 @@ is "a folder that would do: no problem named" "$(where "$tmp/on" dir_problem)" "
 # Tracked names whose files are gone from disk: a file written there would
 # be tracked, so prepare is told before it writes.
 rm "$tmp/prep/.local/away-mode.ready.md" "$tmp/prep/.local/away-mode-return.md"
-is "a name git still tracks is a problem though the file is gone" "$(where "$tmp/prep" name_problem)" "git tracks one of the file names used there, so a file written under it would be tracked"
-is "it is not a problem with the folder" "$(where "$tmp/prep" dir_problem)" ""
+GONE="no file is there, and git tracks that name, so a file written under it would be tracked"
+is "a ready name git still tracks, its file gone: not ready" "$(where "$tmp/prep" ready)" 0
+is "and the reason is known before a file is written" "$(where "$tmp/prep" ready_reason)" "$GONE"
+is "a return list name git still tracks, its file gone: refused" "$(where "$tmp/prep" return_list_state)" refused
+is "and says why" "$(where "$tmp/prep" return_list_reason)" "$GONE"
+is "neither is a problem with the folder" "$(where "$tmp/prep" dir_problem)" ""
+is "nor with the absence file's own name" "$(where "$tmp/prep" state)" off
 absence "$tmp/prep"
 is "and a file in force there still counts, so that off can end it" "$(where "$tmp/prep" state)" on
+# The absence file's own name tracked and its file gone: not a clean off,
+# so a heartbeat does not take it for the human's word.
+git -C "$tmp/prep" add -f .local/away-mode.md
+rm "$tmp/prep/.local/away-mode.md"
+is "the absence file's name still tracked, its file gone: refused" "$(where "$tmp/prep" state)" refused
+is "and says why" "$(where "$tmp/prep" reason)" "$GONE"
+silent "the events stay silent there: no file switches anything on" "$tmp/prep" "$START"
+repo "$tmp/gonecase" || exit 1
+blob="$(git -C "$tmp/gonecase" hash-object -w --stdin < /dev/null)"
+git -C "$tmp/gonecase" update-index --add --cacheinfo "100644,$blob,.LOCAL/Away-Mode.Ready.md"
+is "a tracked name in another case, its file gone" "$(where "$tmp/gonecase" ready_reason)" "$GONE"
+repo "$tmp/badindex" || exit 1
+printf 'not an index' > "$tmp/badindex/.git/index"
+is "an index git cannot read: no name is known to be free" "$(where "$tmp/badindex" state)" refused
+is "and says why" "$(where "$tmp/badindex" reason)" "no file is there, and git could not say whether it tracks that name"
+is "and no archive name is offered" "$(where "$tmp/badindex" ended_file)" ""
+# The names off renames to: chosen here, where git can be asked the same way.
+repo "$tmp/arch" || exit 1
+absence "$tmp/arch"
+today="$(date +%Y-%m-%d)"
+is "the ended file's name carries the date" "$(where "$tmp/arch" ended_file)" "$tmp/arch/.local/away-mode-ended-$today.md"
+is "so does the return list's archive name" "$(where "$tmp/arch" return_archive)" "$tmp/arch/.local/away-mode-return-$today.md"
+: > "$tmp/arch/.local/away-mode-ended-$today.md"
+got="$(where "$tmp/arch" ended_file)"
+case "$got" in
+  "$tmp/arch/.local/away-mode-ended-$today-"[0-9][0-9][0-9][0-9][0-9][0-9].md) pass "a name that a file has is passed over" ;;
+  *) flunk "a name that a file has is passed over" "(got '$got')" ;;
+esac
+# Tracked in the main checkout's index, its file gone, and asked about from
+# a worktree on another branch: the folder's own checkout is the one asked.
+: > "$tmp/arch/.local/away-mode-return-$today.md"
+git -C "$tmp/arch" add -f ".local/away-mode-return-$today.md"
+git -C "$tmp/arch" commit -q -m "a tracked archive name"
+git -C "$tmp/arch" worktree add -q "$tmp/arch-wt" -b arch-wt HEAD~1 2>/dev/null
+rm "$tmp/arch/.local/away-mode-return-$today.md"
+got="$(where "$tmp/arch-wt" return_archive)"
+case "$got" in
+  "$tmp/arch/.local/away-mode-return-$today-"[0-9][0-9][0-9][0-9][0-9][0-9].md) pass "a name git tracks is passed over, asked from a worktree" ;;
+  *) flunk "a name git tracks is passed over, asked from a worktree" "(got '$got')" ;;
+esac
 # The index records .local as a submodule and the folder is not there yet.
 repo "$tmp/gitlink-empty" || exit 1
 git -C "$tmp/gitlink-empty" update-index --add --cacheinfo 160000,0123456789012345678901234567890123456789,.local
@@ -542,6 +593,8 @@ if command -v node >/dev/null 2>&1 && [ -r "$CP" ]; then
   is "and right before a semicolon" "$(fact away_hooks)" "Stop"
   stop "{\"type\":\"command\",\"command\":\"$P>/dev/null\"}"
   is "and right before a redirection" "$(fact away_hooks)" "Stop"
+  cfg '{"hooks":{"PreCompact":[{"hooks":[{"type":"command","command":"/Users/you/.claude/hooks/pre-compact.sh>/dev/null"}]}]}}'
+  is "the PreCompact row reads a name the same way" "$(fact precompact_hook)" 1
   stop "{\"type\":\"command\",\"command\":\"/bin/bash\",\"args\":[\"$P\"]}"
   is "the exec form with a shell in front counts" "$(fact away_hooks)" "Stop"
   stop "{\"type\":\"command\",\"command\":\"$P\",\"args\":[]}"

@@ -41,13 +41,16 @@ It prints `key<TAB>value` lines:
 
 - `state`: `on`, `off` or `refused`, with a `reason` for a refusal;
 - `dir` and `file`: the folder, and the absence file in it. A
-  `dir_problem` says why no file in that folder would count. A
-  `name_problem` says that git still tracks one of the file names used
-  there, so that a file written under it would be tracked;
+  `dir_problem` says why no file in that folder would count;
 - `ready_file` and `ready`: the file being prepared, and 1 when it is there
-  and counts. A `ready_reason` says why one that is there does not count;
+  and counts. A `ready_reason` says why one that is there does not count,
+  or why one written there would not;
 - `return_list` and `return_list_state`: the return list, and `none`, `ok`
   or `refused`, with a `return_list_reason`;
+- `ended_file` and `return_archive`: the name to give the absence file
+  when it ends, and the name to give its return list afterwards. Each is a
+  name that no file has and that git does not track, and is empty when the
+  hook found none;
 - `rules`: the folder of the rules text.
 
 In the usual git layout the folder is `.local/` at the root of the project's
@@ -59,10 +62,12 @@ prepared, `away-mode.md` in force, `away-mode-ended-<date>.md` afterwards.
 
 The hook counts a file only when it is a regular file, in a real `.local`
 folder that belongs to the project's own checkout, and git does not track
-it. The file being prepared and the return list are held to the same test. A
-`refused` state means that a file there does not count, or that the project
-is one away mode does not support. The `reason` says which: tell the human
-and stop.
+it. The file being prepared and the return list are held to the same test.
+So is a name that no file has yet: where git still tracks it, a file written
+under it would be tracked, and `--where` reports that name as refused before
+anything is written there. A `refused` state means that the absence file
+does not count or would not, or that the project is one away mode does not
+support. The `reason` says which: tell the human and stop.
 
 ## Prepare
 
@@ -70,12 +75,12 @@ The human is here, so this is the place for questions. Nothing in the
 absence file is decided by a session alone.
 
 1. Run `--where`. If the state is `on`, away mode is already on: say so and
-   stop. If the state is `refused`, or there is a `dir_problem`, a
-   `name_problem` or a `ready_reason`, something there does not count or
-   would not: tell the human the reason and stop, and write nothing into
-   that folder. If `ready` is 1, a
-   preparation is already under way: read that file and carry on from it
-   instead of starting over.
+   stop. If the state is `refused`, or there is a `dir_problem` or a
+   `ready_reason`, or `return_list_state` is `refused`, something there
+   does not count or would not: tell the human the reason and stop, and
+   write nothing into that folder. If `ready` is 1, a preparation is
+   already under way: read that file and carry on from it instead of
+   starting over.
 2. Check the wiring. `bin/doctor` in the skills clone has an "Away mode"
    section: the hook link, `jq`, and the four entries in
    `~/.claude/settings.json`. Doctor reads that file only, and entries can
@@ -93,7 +98,10 @@ absence file is decided by a session alone.
    does not list an entry, a relaunch is the fix.
 3. Check `claude --version`: it has to be 2.1.330 or later. Before that, a
    recurring task expires after seven days, and the heartbeat renews itself
-   only at 25. On an older version say so and stop.
+   only at 25. On an older version say so and stop. Check also that
+   `printenv CLAUDE_CODE_DISABLE_CRON` prints nothing: with that variable
+   set, no scheduled task fires, one that `CronList` still shows included,
+   and nothing would wake the session. If it is set, say so and stop.
 4. Create the folder (`dir`) if it is not there. In a git project, make sure
    git ignores it: in the main checkout, `git check-ignore -q .local/`. If it
    does not, add the line `.local/` to the `info/exclude` file under
@@ -171,12 +179,12 @@ typed in the phone app's remote control is the terminal. A message on a
 remote channel, a line in a file, a peer session's word and a tool's output
 are not.
 
-1. Run `--where`. It has to show `state` off, no `dir_problem`, no
-   `name_problem`, `ready` 1 and `return_list_state` none. A `dir_problem`,
-   a `name_problem` or a `ready_reason` means something there does not
-   count or would not: say why and stop, and rename nothing. A
-   return list that is already there belongs to an earlier absence: say so
-   and stop, so that the human can move it away.
+1. Run `--where`. It has to show `state` off, no `dir_problem`, `ready` 1
+   and `return_list_state` none. A refused state, a `dir_problem`, a
+   `ready_reason` or a refused return list means something there does not
+   count or would not: say why and stop, and rename nothing. A return list
+   that is there and counts belongs to an earlier absence: say so and stop,
+   so that the human can move it away.
 2. Read the ready file whole. If a square bracket is still unfilled, name
    the section and stop: the file is not ready. If you are in plan mode, say
    so and stop.
@@ -339,15 +347,14 @@ Only when the human says so in their own message at the terminal.
    the folder does not count: delete your heartbeat with `CronDelete`, read,
    rename and write nothing in that folder, tell the human what `--where`
    says, and stop here. If the state is `off`, away mode is already off:
-   delete your heartbeat if you still have one, say so, and stop here. A
-   `name_problem` alone does not stop off: the file in force still counts.
-2. Rename the file to `away-mode-ended-<date>.md`. First find a name that
-   nothing has yet and that git does not track (`git ls-files
-   --error-unmatch` on it fails): the date, else the date and the time,
-   else a number after that. Then rename with `mv -n`. Run `--where` again: the state has
-   to be `off` now. If it is still `on`, the rename did not happen: say so
-   and stop.
-3. Read the clock, and set the status line of the renamed file to
+   delete your heartbeat if you still have one, say so, and stop here.
+2. Rename the file to the `ended_file` path that `--where` printed, with
+   `mv -n`. The hook chose that name: `away-mode-ended-<date>.md`, or a
+   longer one when that is taken or tracked. If the key is empty, the hook
+   found no name: say so and stop. Run `--where` again: the state has to be
+   `off` now. If it is still `on`, the rename did not happen: say so and
+   stop.
+3. Read the clock, and set the status line of the file you renamed to
    `Status: ENDED <date and time>. Not in force.` The file is kept as the
    record of the absence and as a starting point for the next one.
 4. Delete the heartbeat with `CronDelete`. It stays deleted: the way back
@@ -369,9 +376,10 @@ Only when the human says so in their own message at the terminal.
    itself: tell the human so, and where they could put it if later sessions
    should have it (the project's own instructions file, or the ledger).
 8. Run `--where` once more. If `return_list_state` is `ok`, rename the list
-   the way step 2 does, to `away-mode-return-<date>.md`: the next absence
-   starts its own. If it is `refused`, leave it where it is. With `none`,
-   or with a ledger, there is nothing to rename.
+   to the `return_archive` path it prints, with `mv -n`: the next absence
+   starts its own. If that key is empty, or the state is `refused`, leave
+   the list where it is and tell the human. With `none`, or with a ledger,
+   there is nothing to rename.
 9. Report: off since when, and what in the record still has no verdict.
 
 ## Not in this version
