@@ -34,6 +34,9 @@ unset CLAUDE_PROJECT_DIR
 for v in $(compgen -e); do
   case "$v" in GIT_*) unset "$v" ;; esac
 done
+# Nor does the caller's git configuration: its hooks, signing and identity
+# stay out of the throwaway projects and out of the hook's own git calls.
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 
 fail=0
 pass()  { printf '%-66s OK\n' "$1"; }

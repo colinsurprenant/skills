@@ -109,8 +109,11 @@ absence file is decided by a session alone.
    If it does not, add the line `.local/` to the `info/exclude` file under
    what `git -C <that directory> rev-parse --git-common-dir` prints (an
    answer that is not an absolute path starts at that directory). That file
-   is local and is never committed. Outside git there is nothing to ignore. Tell the human one
-   thing about an ignored file: git replaces it without asking when a
+   is local and is never committed. Then ask `check-ignore` again: a line
+   in the project's own `.gitignore`, such as `!.local/`, outranks that
+   file. If git still does not ignore the folder, say so and stop, and
+   write nothing into it. Outside git there is nothing to ignore. Tell the
+   human one thing about an ignored file: git replaces it without asking when a
    checkout brings a tracked file of the same name. A branch that tracks
    `.local/away-mode.md` would do that to the absence file, and the hook
    would then stop counting it.
