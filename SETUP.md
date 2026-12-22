@@ -245,14 +245,13 @@ and the script subtracts that.
 ## Context strategy
 
 `AGENT_BEHAVIOR.md` assumes auto-compaction is on, as a safety net. Its
-"Session lifecycle" bullet tells a Fable, Mythos or Opus main loop in Claude
-Code that the preferred cut is still a handoff to a fresh session, that a
+"Session lifecycle" bullet tells every main loop in Claude Code, whatever its
+model, that the preferred cut is still a handoff to a fresh session, that a
 flagged context means writing a handoff at the next boundary, and what to do
-after a compaction. Sonnet and Haiku main loops do not load that section. If
-you run with auto-compaction off, a full context stops the session instead,
-and the bullet no longer fits: rewrite it in your fork so that a flagged
-context means handing off before the wall. Keep its last sentence for as
-long as a manual `/compact` is still possible.
+after a compaction. If you run with auto-compaction off, a full context
+stops the session instead, and the bullet no longer fits: rewrite it in your
+fork so that a flagged context means handing off before the wall. Keep its
+last sentence for as long as a manual `/compact` is still possible.
 
 The reasoning: I end a long session with a handoff to a fresh one, and keep
 compaction under it for the times nobody is there to pick the moment. The
