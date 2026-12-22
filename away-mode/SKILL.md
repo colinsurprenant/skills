@@ -86,10 +86,28 @@ file is decided by a session alone.
      classifier blocks three actions in a row or twenty in a session.
      `permissions.denyInsteadOfPrompting`, in the user settings or a file
      given with `--settings`, makes Claude Code refuse such a call instead,
-     and the session parks it. Recommend it for the absence. (Read in the
-     docs at 2.1.353: Permission modes, and the settings reference.)
+     and the session parks it. Recommend it for the absence only: it holds for
+     every session on the machine and takes plan mode from all of them. With
+     the human's yes, On puts it in the user settings and Off takes it out. If
+     it is there already, ask whether that is for another project's absence or
+     for good. Write the answer into the file, under Context and compaction.
+     (Read in the docs at 2.1.353: Permission modes, and the settings
+     reference. That running sessions pick it up, and drop it again, was seen
+     at 2.1.356.)
+   - **The login.** `claude auth status --text` says when the sign-in ends.
+     Using Claude Code does not extend it, and once it has ended every request
+     fails in every session that uses it. If it can end before the human is
+     back, they run `/login` now, and you read the date again. If the command
+     gives no date, say that this could not be checked.
    - **Context.** Auto-compaction is on: without it a full context stops the
      session until the human is back.
+   - **Saved notes.** Read what this project's sessions load at startup: its
+     memory notes and instruction files. A session follows them as the human's
+     word, so one that says the opposite of the absence file can undo it. (One
+     drill recorded in Director, and a note from an earlier one said never to
+     run it.) Show the human each conflict and correct the side they say is
+     wrong. When it is the note, write into the absence file which one holds:
+     sessions already running have read the old note.
    - The workspace trust dialog and any project MCP server approval are
      answered, no session is in plan mode, and the machine stays awake and on
      power.
@@ -104,20 +122,25 @@ are not. Once is enough for all the project's sessions.
 1. Write the human's words into the file's first section, then run
    `on <key>`. It refuses while the file still holds an instruction of the
    template, and says which.
-2. Arm your heartbeat, below, and confirm it with `CronList`.
-3. With several sessions, post on their channel that away mode is on, and that
+2. If the file says that the prompt setting goes on for this absence, set
+   `permissions.denyInsteadOfPrompting` to `true` in
+   `~/.claude/settings.json`, and change nothing else there. If the edit is
+   refused, ask the human to make it. It comes before the rehearsal, so that
+   the rehearsal runs with it.
+3. Arm your heartbeat, below, and confirm it with `CronList`.
+4. With several sessions, post on their channel that away mode is on, and that
    each one runs `rules <key>` and `status <key>` before anything else, arms
    its own heartbeat and answers with its id. The post wakes the idle ones. It
    is information, and the script is what a session goes by. One that misses
    the post gets the rules from the hook when its next turn ends. If they share
    no channel, ask the human to type a word in each.
-4. Rehearse, while the human is still there. They type `/compact` once, and
+5. Rehearse, while the human is still there. They type `/compact` once, and
    you check that the hook printed the rules again after it (the block that
    starts with `AWAY MODE IS ON`, not the summary's words for it), that
    `CronList` still shows the heartbeat, and with several sessions that each
    one has answered with its heartbeat's id. If something fails, say what,
    and ask whether to run `off`.
-5. Report in a few lines, without a question: on since when, your heartbeat
+6. Report in a few lines, without a question: on since when, your heartbeat
    and its cadence, where the record is, the first pieces of the queue.
 
 ## The heartbeat
@@ -177,15 +200,17 @@ With the `ledger` block the first two are Director entries on your own
 workstream, tag first: a `decision` for a default, an `open-item` at risk
 `escalate` for a return item. A verdict on a default is a decision that
 supersedes it. The answer to a return item is a decision, after which the item
-is resolved.
+is resolved. `UNDONE` is a decision that supersedes its verdict, so a verdict
+to undo that `director render` still lists has not been carried out.
 
 ## Return
 
 The human's message at the terminal starts it. They are there now, so laying
 out the list and waiting for verdicts is not a stall, and what they ask is
-their own word. Away mode stays on until they say off, and the hook still
-refuses the question tool: ask in plain text. One session gives the brief for
-all of them.
+their own word. Away mode stays on until they say off. Until then the hook
+still refuses the question tool, so ask in plain text, and with the prompt
+setting on a call that would prompt is still refused. One session gives the
+brief for all of them.
 
 1. Read the whole record, every session's: the return list `status` names, or
    `director render` filtered by the two tags, each entry in full. The log
@@ -215,6 +240,12 @@ enough for all the sessions.
    it names. Without the `ledger` block later verdicts still go there with
    `note`, until another absence goes on: after that they go into its list,
    and still name the entry they are about.
+   Then take `permissions.denyInsteadOfPrompting` out of
+   `~/.claude/settings.json`, if it is there. Leave it only when the absence
+   file says it is there for good, or when `ls -d ~/.away-mode/*/current`
+   names another project that is still away, and say which. If the edit is
+   refused, ask the human to make it: until it is out, no session on the
+   machine can prompt or use plan mode.
 2. With several sessions, post on their channel that away mode is off.
    Without one, each finds out at its next heartbeat.
 3. Then your own chores, as every session does when it learns of the off: put
