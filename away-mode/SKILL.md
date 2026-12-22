@@ -32,6 +32,11 @@ script changes the folder, and nothing else does:
 `status` with no key, run in the project's directory, prints the key. Use the
 key from then on: it names the project wherever the shell happens to be.
 
+With the prompt setting on (Prepare, step 3), for this absence or another
+project's, a call that would prompt is refused, also while the human is there.
+When that stops a step of Prepare, On or Off, the human does it in a terminal
+on the machine.
+
 - **The absence file**, `away-mode.md`, is the authority: the risk line, the
   standing goes, the queue, the cadence. Only the human changes it.
 - **The rules** come from the same script, run as a hook. It prints them at
@@ -124,9 +129,7 @@ are not. Once is enough for all the project's sessions.
 2. If the file says that the human wants the prompt setting, see to it that
    `permissions.denyInsteadOfPrompting` is `true` in the user settings file:
    `settings.json` in `~/.claude`, or in `$CLAUDE_CONFIG_DIR` when that is
-   set. Change nothing else there. From then on a call that would prompt is
-   refused, this edit and the script's `on` and `off` included. When one of
-   those is, the human does it: a command with `!` in front, typed here.
+   set. Change nothing else there.
 3. Arm your heartbeat, below, and confirm it with `CronList`.
 4. With several sessions, post on their channel that away mode is on, and that
    each one runs `rules <key>` and `status <key>` before anything else, arms
@@ -201,7 +204,7 @@ workstream, tag first: a `decision` for a default, an `open-item` at risk
 `escalate` for a return item. A verdict on a default is a decision that
 supersedes it. The answer to a return item is a decision, after which the item
 is resolved. `UNDONE` is a decision that supersedes its verdict, so a verdict
-to undo that `director render` still lists has not been carried out.
+to undo that `director render` still lists may not have been carried out.
 
 ## Return
 
@@ -252,9 +255,9 @@ enough for all the sessions.
 5. Report: off since when, what still has no verdict, and whether the prompt
    setting is still on in the user settings file. If it is, the human's other
    sessions go without prompts and plan mode until it is out. Name the projects
-   that are still away (`ls ~/.away-mode/*/current/away-mode.md`), recommend
-   to leave it on for those and to take it out when there are none, and do what
-   the human says.
+   that are still away (the keys under `~/.away-mode/` whose `status <key>`
+   says `on`), recommend to leave it on for those and to take it out when there
+   are none, and do what the human says.
 
 ## Not in this version
 

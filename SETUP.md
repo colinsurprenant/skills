@@ -548,10 +548,11 @@ With Claude Code's sandbox on, `~/.away-mode` also belongs in
 
 A login has an end date, and using Claude Code does not move it. Once it has
 ended every request fails, so an absence that outlasts the login stops every
-session that uses it, and I would find out at the return. `claude auth status --text` gives
-the date, and `/login` starts a new one. The skill compares the date with my
-return when it prepares an absence. A login I made in December 2026 was good
-for about four weeks. For longer than that, `claude setup-token` makes a token
+session that uses it, and I would find out at the return.
+`claude auth status --text` gives the date, often as a range, and `/login`
+starts a new login. The skill compares the earliest date with my return when it
+prepares an absence. A login I made in December 2026 was good for about four
+weeks. For longer than that, `claude setup-token` makes a token
 that lasts a year, without Remote Control and without the claude.ai
 connectors. All but the four weeks is from the Claude Code docs
 (Authentication). They do not say whether a session that is already running
