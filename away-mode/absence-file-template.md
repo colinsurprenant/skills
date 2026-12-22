@@ -1,19 +1,15 @@
 # Away mode: absence file
 
-Status: BEING PREPARED. Not in force.
-
 Blocks: none
 
 [How this file works. The away-mode skill's prepare step copies this template
-to `.local/away-mode.ready.md` and fills it with the human, section by
-section. Square brackets hold instructions for that step: replace each one,
-and leave none behind. A session decides nothing in this file alone. The
-`Status:` line changes when away mode goes on and when it ends. The `Blocks:`
-line names the optional rule blocks this absence needs, separated by commas:
-`line` when several sessions talk over a channel, `channel` when the human can
-write to a session remotely, `ledger` when the project records in Director.
-`none` means one session with a return list file. Delete this paragraph when
-the file is filled.]
+and fills it with the human, section by section. Square brackets hold
+instructions for that step: replace each one, and leave none behind. A
+session decides nothing in this file alone. The `Blocks:` line names the
+optional rule blocks this absence needs, separated by commas: `line` when
+several sessions talk over a channel, `channel` when the human can write to a
+session remotely, `ledger` when the project records in Director. `none` means
+none of them. Delete this paragraph when the file is filled.]
 
 ## The absence
 
@@ -21,6 +17,14 @@ the file is filled.]
 working day back. How they can be reached, if at all, and when each path was
 tested in both directions. With no remote path, say so: the run is then park
 and continue, and the human reads the return list when back.]
+
+[The human's words when they turned away mode on, and when.]
+
+## The sessions
+
+[One line per session: its name, its job, its working directory, where its
+queue is kept, its cadence if it differs. Say which one gives the return
+brief. With a single session, say so.]
 
 ## What nobody does until the human is back
 
@@ -78,8 +82,8 @@ with where it is recorded. This section is what keeps the return list short.]
 example "ready to merge, for the return". Size the queue against the length
 of the absence, not against the next deadline: work that waits on the human's
 review finishes early and leaves the session idle. Name what the session does
-once every piece is parked. With several sessions, one line per session
-saying where its queue is kept.]
+once every piece is parked. With several sessions, a queue for each, or where
+each keeps its own.]
 
 ## Cadence and the low-power state
 
@@ -101,9 +105,9 @@ permission mode. Note anything that can stop an unattended session.]
 
 ## The record
 
-[Where defaults and return items go. With no ledger: the return list file,
-`.local/away-mode-return.md`, beside this file. With the `ledger` block: the
-project's Director log, on the session's own workstream.]
+[Where defaults and return items go. With no ledger: the return list beside
+this file, written with the `note` command. With the `ledger` block: the
+project's Director log, each session on its own workstream.]
 
 ## For the return
 

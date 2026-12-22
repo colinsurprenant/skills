@@ -72,11 +72,12 @@ is audited against them (Copilot CLI's is not).
   keeps working while I am away for hours or days: it parks what needs me
   instead of waiting for it, and hands me one list of defaults and parked
   items when I am back. The skill holds the procedures, and
-  **[hooks/away-mode.sh](hooks/away-mode.sh)** delivers the rules while a
-  project's absence file exists, refuses the question tool and plan mode,
-  and stops a turn from ending with nothing set to wake the session.
-  [hooks/away-mode.test.sh](hooks/away-mode.test.sh) runs the
-  hook against crafted input. See Optional: away mode in
+  **[hooks/away-mode.sh](hooks/away-mode.sh)** keeps the state, one folder per
+  project that all its sessions share, gives each session the rules while away
+  mode is on, refuses the question tool and plan mode, and holds a turn open
+  when nothing is set to wake the session.
+  [hooks/away-mode.test.sh](hooks/away-mode.test.sh) runs
+  it in throwaway projects. See Optional: away mode in
   [SETUP.md](SETUP.md).
 
 ### Build workflow: judgment and volume where they belong

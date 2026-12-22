@@ -385,17 +385,17 @@ seven days, which is sooner than the session's heartbeat renews itself.
 
 The parts:
 
-- **The absence file**, `.local/away-mode.md` at the root of a project's main
-  checkout, is the switch. Away mode is on for that project while the file
-  exists. It holds the risk line, the standing goes, the queue and the
-  cadence for one absence. In the usual git layout a worktree of the project
-  sees the same file; a worktree of a bare repository, or of a repository
-  whose git directory is kept somewhere else (as a submodule's usually is),
-  has its own. Outside git the
-  folder is under the directory the session started in.
-- **The hook**, `hooks/away-mode.sh`, prints the rules into a session while
-  the file exists, and prints nothing otherwise, so the feature costs no
-  context while it is off.
+- **The project's folder**, `~/.away-mode/<key>/`, holds the whole state and
+  sits outside the project. Away mode is on for the project while the folder
+  has a `current/` in it, with the absence file: the risk line, the standing
+  goes, the queue and the cadence for one absence. All the sessions of a
+  project share it. The worktrees of one repository are one project, and two
+  clones of it are two. Outside git the project is the directory the session
+  started in.
+- **The script**, `hooks/away-mode.sh`, is the only thing that changes that
+  folder (`status`, `prepare`, `on`, `off`, `note`). The same script is the
+  hook: it gives each session the rules while away mode is on, and prints
+  nothing otherwise, so the feature costs no context while it is off.
 - **The skill**, `away-mode`, holds the procedures: prepare an absence, turn
   it on, the heartbeat, the return, turn it off. Start with "prepare an
   absence" in a session of the project.
@@ -465,9 +465,11 @@ running when the entries went in all the same: whether `/plan` goes through
   settings, so it does not get them.
 - `PreToolUse` refuses the question tool and plan mode, with a reason that
   tells the session to take a recorded default or to park the choice.
-- `Stop` blocks a turn from ending, once, when the session has no scheduled
-  task and no background task to bring it back. It reads that from two lists
-  Claude Code sends, and does not block when they are missing.
+- `Stop` gives the rules to a session that was already running when away mode
+  went on, at the end of its next turn. After that it blocks a turn from
+  ending, once, when the session has no away heartbeat among its scheduled
+  tasks. It reads those from a list Claude Code sends, and does not block when
+  the list is missing.
 
 The hook needs `jq`. Without it, it loads no rules and guards nothing, and
 says so in the session.
@@ -475,37 +477,19 @@ says so in the session.
 Two side effects of the entries, both from the Claude Code docs. With
 `ExitPlanMode` in a hook matcher when a session starts, `/plan` enters plan
 mode instead of opening its sidebar. And the four hooks run in every session on the machine: in a
-project with no absence file each one looks for the file and exits.
+project with no absence in force each one looks for a folder and exits.
 
-### What counts as an absence file
+### Why the folder is outside the project
 
-The absence file carries the standing goes, so the hook treats it as an
-authority document. It counts only when it is a regular file, in a `.local`
-folder that is a real folder of the project's own checkout (not a link, a
-submodule or a nested repository), and git does not track it. A file that
-comes with a clone, a pull or a checkout switches nothing on: the session
-gets one line saying the file does not count, and why. The same happens when
-the project is a git project and git cannot be asked. Outside git nothing can
-tell where a file came from, so there a file counts as it is, unless its
-`.local` folder is itself a git repository. The file being prepared and the
-return list are held to the same test, before the skill renames the one or
-reads the other back, and a session start says so when the return list does
-not count. A project whose path holds a tab or a line break is
-not supported: the hook stays silent there, and its `--where` mode says why.
+The absence file carries the standing goes, so where it comes from matters. A
+file inside a checkout can arrive with a clone, a pull or a checkout, and git
+replaces an ignored file without asking when a branch tracks one of the same
+name. Nothing in a repository is read here, so nothing in one can turn away
+mode on, change an absence or end it.
 
-The check is made each time the hook runs. Git replaces an ignored file
-without asking when a checkout brings a tracked file of the same name, so a
-branch that tracks `.local/away-mode.md` can replace an absence file in
-force. The hook stops counting it from its next run, and a session's
-heartbeat asks the hook before it does anything else. What a session read in
-between is not covered. Once a session has been told that the file does not
-count, the absence is over for that session until I am back at the terminal,
-even if the file counts again later: its heartbeat is replaced by one that
-says so and only watches for the off.
-
-The skill's prepare step adds `.local/` to the `info/exclude` file of the
-project's git directory when the hook says that git does not already ignore
-the folder.
+The script trusts whatever can write in `~/.away-mode`, as it trusts me. If
+the folder is deleted during an absence, the sessions read that as off and stop
+using the standing goes.
 
 ### Permission prompts
 
@@ -532,6 +516,16 @@ Claude Code 2.1.353 (Permission modes, "When auto mode falls back", and the
 settings reference). The skill's prepare step reports the setting and
 recommends it for the absence.
 
+An unattended session runs two commands of the script by itself. Allow them in
+`~/.claude/settings.json`, so that neither can wait on a prompt. `on` and
+`off` stay out of it: I am there for those.
+
+    "Bash(~/.claude/hooks/away-mode.sh status *)",
+    "Bash(~/.claude/hooks/away-mode.sh note *)"
+
+With Claude Code's sandbox on, `~/.away-mode` also belongs in
+`sandbox.filesystem.allowWrite`.
+
 ### Checking it
 
 `bin/doctor` has an "Away mode" section: the two links, `jq`, which of the
@@ -546,11 +540,10 @@ does not show that the command works, and entries in a project's own
 settings, a local settings file and managed settings are outside what it
 sees.
 
-`hooks/away-mode.test.sh` runs the hook against crafted input for each event
-in throwaway projects: no file, a file in force, a tracked file, a linked
-one, a `.local` folder that is a submodule, a project where git cannot
-answer, missing task lists, and the size of the printed block against the
-10,000 characters Claude Code allows a hook.
+`hooks/away-mode.test.sh` runs the script in throwaway projects: its commands,
+several sessions turning away mode on, writing and turning it off at once,
+worktrees and clones, the hook at each event, and the size of the printed
+rules against the 10,000 characters Claude Code allows a hook.
 
 Not documented by Claude Code, so the rules cover both outcomes: what a
 compaction and a `/clear` do to a session's scheduled tasks. The rules tell a
@@ -558,10 +551,8 @@ session to list its timers after either one and to arm what is missing, and
 the `Stop` entry catches a session that did not. In one drill on Claude Code
 2.1.353 a task made with `CronCreate` was still listed after a manual
 `/compact` and after a `/clear`. In the same drill a sub-agent got its rules
-from `SubagentStart` and no `SessionStart` ran for it. The hook also prints
-the session's permission mode, with a warning for a mode that can wait on a
-prompt, when its input carries the mode: at `SessionStart` in that drill it
-did not, so the line did not print. Each of these is one run on one version.
+from `SubagentStart` and no `SessionStart` ran for it. Each of these is one run
+on one version.
 
 One rough edge: a headless `claude -p` run started inside a project that is
 away gets the rules too, and its turn end is blocked once like any other,

@@ -519,37 +519,25 @@ else
     row "permission prompts" " ask  " "permissions.denyInsteadOfPrompting is not on in $cp_file: an unattended session can wait on a prompt"
   fi
 fi
-# Whether away mode is on for the project doctor is run from. The hook is the
-# one place that knows where a project's absence file lives.
-aw_state=""; aw_reason=""; aw_file=""; aw_ready=""; aw_ready_file=""; aw_dir_problem=""; aw_whole=0
+# Whether away mode is on for the project doctor is run from. The script is
+# the one place that knows.
+aw_state=""; aw_file=""; aw_ready=""
 while IFS=$'\t' read -r aw_key aw_val; do
   case "$aw_key" in
-    state)      aw_state="$aw_val" ;;
-    reason)     aw_reason="$aw_val" ;;
-    file)       aw_file="$aw_val" ;;
-    ready)      aw_ready="$aw_val" ;;
-    ready_file) aw_ready_file="$aw_val" ;;
-    dir_problem) aw_dir_problem="$aw_val" ;;
-    rules)      aw_whole=1 ;;
+    state) aw_state="$aw_val" ;;
+    file)  aw_file="$aw_val" ;;
+    ready) aw_ready="$aw_val" ;;
+    '')    break ;;
   esac
-done < <("$repo/hooks/away-mode.sh" --where "$PWD" 2>/dev/null)
-# The rules line comes last: an answer without it was cut short.
-[ "$aw_whole" = 1 ] || aw_state=""
+done < <("$repo/hooks/away-mode.sh" status 2>/dev/null)
 case "$aw_state" in
-  on)      row "away mode here" " on   " "${aw_file/#$HOME/$tilde}" ;;
-  refused) if [ -n "$aw_file" ]; then
-             row "away mode here" "$NO" "${aw_file/#$HOME/$tilde} does not count: $aw_reason"
-           else
-             row "away mode here" "$NO" "not supported here: $aw_reason"
-           fi ;;
-  off)     if [ -n "$aw_dir_problem" ]; then
-             row "away mode here" "$NO" "no file in the .local folder would count: $aw_dir_problem"
-           elif [ "$aw_ready" = 1 ]; then
-             row "away mode here" " off  " "an absence is being prepared: ${aw_ready_file/#$HOME/$tilde}"
-           else
-             row "away mode here" " off  " "no absence file for ${PWD/#$HOME/$tilde}"
-           fi ;;
-  *)       row "away mode here" " n/a  " "hooks/away-mode.sh --where did not answer" ;;
+  on)  row "away mode here" " on   " "${aw_file/#$HOME/$tilde}" ;;
+  off) if [ -n "$aw_ready" ]; then
+         row "away mode here" " off  " "an absence is being prepared: ${aw_ready/#$HOME/$tilde}"
+       else
+         row "away mode here" " off  " "no absence in force for ${PWD/#$HOME/$tilde}"
+       fi ;;
+  *)   row "away mode here" " n/a  " "hooks/away-mode.sh status did not answer" ;;
 esac
 
 echo
