@@ -183,6 +183,14 @@ you run it from; it never creates them). The manual equivalent:
     "$REPO/bin/roster-render" --codex ~/.codex/agents
     ln -s "$REPO/copilot-loop"   ~/.agents/skills/copilot-loop
 
+Since 0.176.0, Codex shows the model each skill's name and path without its
+description, so a skill meant to start on its own, like `copilot-loop`, has
+only its name to be picked by. To send the descriptions again, set this in
+`~/.codex/config.toml` (checked on 0.179.0):
+
+    [features]
+    omit_skill_descriptions = false
+
 As in the Claude Code set, `bin/install --codex` makes the `copilot-loop` link
 and renders the agent files only when the `delegate-build` link points into
 this clone; these commands do not check, so run the last two only when it
@@ -195,20 +203,21 @@ verify a directory without writing. A symlink at a target path, or a file the
 renderer did not generate, is an error in a write and in `--check`, and is
 skipped silently under `--refresh`, which only touches files it generated
 (that is what plain `bin/install` runs). The agent file format was verified
-against Codex CLI 0.172.0.
+against Codex CLI 0.179.0.
 
 Start the main loop with `codex --sandbox workspace-write --ask-for-approval
 on-request` and invoke the skill as `$delegate-build`. The main loop must be
-GPT-6 Astra, and it cannot see its own model slug, so unless you named the
-model in the session it asks you to confirm it before announcing; on any other
-model it skips itself. With a sandbox active, under approval policy `never`
-(or a granular policy with sandbox approvals off) it stops before Phase 1,
-since commits and the lane wrappers need escalation; under full access with no
-sandbox it proceeds, since nothing needs escalation. Workers inherit the main
-loop's sandbox, so the scout and researcher are read-only by their instructions
-only. [delegate-build/codex.md](delegate-build/codex.md) covers the rest:
-approvals, escalating the Kimi and Claude wrappers out of Codex's sandbox, and
-why the GPT lane is not offered from Codex.
+GPT-6 Astra or a newer Astra, and it cannot see its own model slug, so unless
+you named the model in the session it asks you to confirm it before
+announcing; on any other model it skips itself. With a sandbox active, under
+approval policy `never` (or a granular policy with sandbox approvals off) it
+stops before Phase 1, since commits and the lane wrappers need escalation;
+under full access with no sandbox it proceeds, since nothing needs escalation.
+Workers inherit the main loop's sandbox, so the scout and researcher are
+read-only by their instructions only.
+[delegate-build/codex.md](delegate-build/codex.md) covers the rest: approvals,
+escalating the Kimi and Claude wrappers out of Codex's sandbox, and why the
+GPT lane is not offered from Codex.
 
 ## Optional: status line
 

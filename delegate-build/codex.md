@@ -7,14 +7,16 @@ announcing, and apply the model gate and the permissions check first.
 
 ## Model gate
 
-The main loop must be GPT-6 Astra. Any other model fails the gate: say so and
-skip the workflow. (SKILL.md says why the gate exists: Phases 3 and 5 put
-review and triage on this loop. The builders run on `CODEX_BUILDER_MODEL`,
-read through `bin/roster-get`; see Doctor and roster paths.)
+The main loop must be GPT-6 Astra or a newer Astra. Any other model fails the
+gate: say so and skip the workflow. (SKILL.md says why the gate exists: Phases
+3 and 5 put review and triage on this loop. The builders run on
+`CODEX_BUILDER_MODEL`, read through `bin/roster-get`; see Doctor and roster
+paths.)
 
-You cannot see your own model slug. Astra and the builders' model share a base
-prompt, and `-m`, `--profile`, `-c` and `/model` all override `config.toml`, so
-no file you can read settles it. Unless the user named your model in this
+You cannot see your own model slug. The base prompts open alike ("an agent
+based on GPT-6") on Astra and on the builders' model, and `-m`, `--profile`,
+`-c` and `/model` all override `config.toml`, so no file you can read settles
+it. Unless the user named your model in this
 session, ask before announcing anything; that ask is the first approval gate
 below.
 
@@ -180,7 +182,9 @@ These need escalation:
   by default) is among the writable roots your permissions text lists. A
   launch-line `-c sandbox_workspace_write.writable_roots=[...]` replaces
   `config.toml`'s list rather than adding to it, and a heredoc emit never
-  matches a prefix rule. If the hub is missing, say so once at activation (a
+  matches a prefix rule. (Codex 0.175.0 deprecated `-c` and limited it to a
+  fixed list of keys; 0.179.0's source still lists this one and
+  `network_access` below.) If the hub is missing, say so once at activation (a
   relaunch with the hub in that list avoids it), then escalate every emit.
 
 Workers: they inherit the main loop's whole sandbox policy, network included,
