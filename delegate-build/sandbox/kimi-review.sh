@@ -98,6 +98,13 @@ verdict as your final message — the session that launched you records it."
 # POSIX $VAR expansion suffices. Same mechanism as the Claude lane.
 export KIMI_REVIEW_PROMPT="$preamble $1"
 
+# No web search in this lane: the sandbox blocks every search provider, and
+# without a configured one OpenCode asks which to use, a question a headless
+# run cannot answer, so it exited 1 after a complete report (2026-11-29).
+# Inline config reaches the private server through its environment and leaves
+# the user's own OpenCode config alone.
+export OPENCODE_CONFIG_CONTENT='{"websearch":false}'
+
 # \$KIMI_REVIEW_PROMPT is escaped so the INNER shell expands it, not this one.
 cmd="DIRECTOR_DISABLE=1 DIRECTOR_BIN=/dev/null opencode run --standalone -m $(printf '%q' "$model_arg") \"\$KIMI_REVIEW_PROMPT\""
 
