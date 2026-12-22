@@ -1,8 +1,8 @@
 {
   "active_source": "config",
   "arch": "aarch64-apple-darwin",
-  "binary_sha256": "f30a99714dc984876864239ef60563949b1e21421a7c9180422f51fd39186bc6",
-  "configured_model": "gpt-6-astra",
+  "binary_sha256": "dff4bebb18d09865a49a8175b4872cbeebeef752e60cdce0d061fa94ad5ab7bf",
+  "configured_model": "gpt-6.3-astra",
   "prompts": [
     {
       "active": false,
@@ -16,15 +16,22 @@
     },
     {
       "active": false,
-      "bytes": 22166,
+      "bytes": 24201,
       "file": "prompt-2.txt",
       "models": [],
-      "sha256": "c07aabe5a06a2a6c4c91fd61a940e6c94285fdedfe7fd51d71c5fe8af40bf28b"
+      "sha256": "e28d9ee40c3e2886c3dc5d6aa742e0e2e80d9b1daef812fb508ec2a569a2e97c"
+    },
+    {
+      "active": false,
+      "bytes": 21673,
+      "file": "prompt-3.txt",
+      "models": [],
+      "sha256": "4c2182b89f2ba71e1c59b3d598eeab96d7aa520b63531b9d82679135a5184e71"
     },
     {
       "active": false,
       "bytes": 21534,
-      "file": "prompt-3.txt",
+      "file": "prompt-4.txt",
       "models": [
         "gpt-6.1-sol"
       ],
@@ -33,7 +40,7 @@
     {
       "active": false,
       "bytes": 21473,
-      "file": "prompt-4.txt",
+      "file": "prompt-5.txt",
       "models": [
         "gpt-5.5"
       ],
@@ -41,13 +48,6 @@
     },
     {
       "active": false,
-      "bytes": 21244,
-      "file": "prompt-5.txt",
-      "models": [],
-      "sha256": "c695cf5ba4280f2d4b7ff1c8ea9739bd6e44d60a0dd653b3c0f66237628c403e"
-    },
-    {
-      "active": true,
       "bytes": 21183,
       "file": "prompt-6.txt",
       "models": [
@@ -66,9 +66,18 @@
       "sha256": "a8567d97e0fb03f19942650430e0905fd2e092f102e8d98c03fc1b89995619c2"
     },
     {
+      "active": true,
+      "bytes": 18161,
+      "file": "prompt-8.txt",
+      "models": [
+        "gpt-6.3-astra"
+      ],
+      "sha256": "6e6fec53f844610a8e2283eb363f6796ac96ae04a6ac9cdbaab04edc1b968655"
+    },
+    {
       "active": false,
       "bytes": 17799,
-      "file": "prompt-8.txt",
+      "file": "prompt-9.txt",
       "models": [
         "gpt-6-luna"
       ],
@@ -77,7 +86,7 @@
     {
       "active": false,
       "bytes": 17766,
-      "file": "prompt-9.txt",
+      "file": "prompt-10.txt",
       "models": [
         "codex-auto-review",
         "gpt-5.6-luna",
@@ -90,7 +99,7 @@
     {
       "active": false,
       "bytes": 17765,
-      "file": "prompt-10.txt",
+      "file": "prompt-11.txt",
       "models": [
         "gpt-daybreak-red-latest"
       ],
@@ -99,7 +108,7 @@
     {
       "active": false,
       "bytes": 9734,
-      "file": "prompt-11.txt",
+      "file": "prompt-12.txt",
       "models": [
         "codex-auto-review",
         "gpt-5.6-luna"
@@ -107,5 +116,5 @@
       "sha256": "f47fbb2bdba5e7528bfae7f5e2844a7d45a3a922fa74b718f22b22917376cfcf"
     }
   ],
-  "version": "0.172.0"
+  "version": "0.179.0"
 }

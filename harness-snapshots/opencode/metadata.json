@@ -1,5 +1,5 @@
 {
-  "commit": "6f0514052a3c859894ad01bb14cc14dda1e44b96",
+  "commit": "d98c6c183c72d0f9aa66108721b2a27c04936df2",
   "files": [
     {
       "bytes": 300,
@@ -8,28 +8,28 @@
       "sha256": "0ae1276d0af9abb456a0f96409b32beb1b081227db7a3d0f236f919e4fd29bac"
     },
     {
-      "bytes": 4104,
+      "bytes": 8112,
+      "file": "gpt-6.2.txt",
+      "path": "packages/core/src/plugin/system-prompt/gpt-6.2.txt",
+      "sha256": "588a5779ffa497244f2598fdec12b7e2718017a3dcf7c7beb47fa785fcae9981"
+    },
+    {
+      "bytes": 4162,
       "file": "gpt-astra.txt",
       "path": "packages/core/src/plugin/system-prompt/gpt-astra.txt",
-      "sha256": "5322d77edfccb18ee02bd4b81ecd8c6e9d8c2ebc42ee976f77f4d6cfb7000f58"
+      "sha256": "34c34b46183760cd5b9c6623b7c4c7ae92fca8f1a1ed03077f505ab388ccff61"
     },
     {
-      "bytes": 2851,
+      "bytes": 2909,
       "file": "gpt.txt",
       "path": "packages/core/src/plugin/system-prompt/gpt.txt",
-      "sha256": "9e5d6551682322b98017a9b069b243cf37d5db4c5fc5be7a874d6f4f36ba7528"
+      "sha256": "f6b074590c9afb4df350076a6e2019145b1a865a189ccee47da6461cdb8d024d"
     },
     {
-      "bytes": 8978,
-      "file": "kimi.txt",
-      "path": "packages/core/src/plugin/system-prompt/kimi.txt",
-      "sha256": "15ef7ade0ae745a69ebe9c1862c5095b8784e51726dc93f8345f6aba56b21191"
-    },
-    {
-      "bytes": 8132,
+      "bytes": 4316,
       "file": "meta.txt",
       "path": "packages/core/src/plugin/system-prompt/meta.txt",
-      "sha256": "c415d37307c446f486fd8de7289158387344d42e2158e28aa5d6d31be7690c15"
+      "sha256": "6fbab4173ccc5848b74afbb8afdfe65f69e2bbee4723e594ff8c1b2b8e8b5f75"
     },
     {
       "bytes": 1332,
@@ -38,10 +38,10 @@
       "sha256": "88f088f1bfa0b5e7dabfb6d3083c19d4203f7e12cc00a251494264a5b243f1dd"
     },
     {
-      "bytes": 1035,
+      "bytes": 1093,
       "file": "system.txt",
       "path": "packages/core/src/session/runner/prompt/system.txt",
-      "sha256": "ea6fc452d3c2e499b357aa6dac18b3db050a8c5336c01922bd7036f582f7134c"
+      "sha256": "c81a8ee5b7da92f8837a885e7af3b713bc59f2c5ee2bfd5d3ccf39bea94b5da4"
     },
     {
       "bytes": 7961,
@@ -50,7 +50,7 @@
       "sha256": "01532f3e128241303602c7a3b1d5830b07e18daaf46bb71e5fb952c5a6cd7e53"
     }
   ],
-  "ref": "v2.4.1",
+  "ref": "v2.5.1",
   "repo": "anomalyco/opencode",
-  "version": "2.4.1"
+  "version": "2.5.1"
 }

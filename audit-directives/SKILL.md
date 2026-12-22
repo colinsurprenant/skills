@@ -242,21 +242,23 @@ codex/opencode snapshots (the gitignored claude-code/ snapshot stays local).
 
 - Codex's "Sandbox and approvals" section is injected at runtime from config, not
   baked into the binary. Its absence from a snapshot is expected, not drift.
-- OpenCode selects its prompt file per provider, and the mapping is not the
-  obvious one: on OpenCode 2.4.1 a Kimi 3.1 Pro session (verified live by
-  section headings, 2026-11-24; K3 on 2.1.0 likewise) receives the base
-  `system.txt`, with
-  `${OPENCODE_TOOL_GUIDANCE}` filled in from `system-prompt.ts`, NOT
-  `kimi.txt` (on 1.x it received `default.txt`, a file 2.x dropped). Audit
+- OpenCode selects its prompt file by model id, in
+  `packages/core/src/plugin/optimize.ts`: on OpenCode 2.5.1 no rule there
+  matches Kimi, so a Kimi 3.1 Pro session receives the base `system.txt`, with
+  `${OPENCODE_TOOL_GUIDANCE}` filled in from `system-prompt.ts`, as it did on
+  2.4.1 (verified live by section headings, 2026-11-24; K3 on 2.1.0 likewise).
+  2.4.1's rule for `kimi.txt` matched only ids containing "kimi", which
+  `k3.1-pro` does not; 2.4.3 dropped that file, and 2.6.0 appends a Kimi
+  paragraph to the base prompt by model family. Read the mapping first, then audit
   the file the session actually gets; if the provider or OpenCode version
   changes, re-verify with an introspection probe asking for every markdown
   heading in the harness instructions, verbatim and in order, plus any
   comment instructions, and match the answer against the snapshot files. A
-  first sentence alone does not identify the file: on 2.4.1 `system.txt`,
-  `gpt.txt` and `gpt-astra.txt` open identically and differ only in their
-  sections (`system.txt` has only Harness, Communication and Working in
-  codebases; both others add Intermediate Commentary, Final Answer,
-  Delegation and Autonomy, and `gpt.txt` also Destructive actions). A match that fits more than one
+  first sentence alone does not identify the file: on 2.5.1 `system.txt`,
+  `gpt.txt`, `gpt-6.2.txt` and `gpt-astra.txt` open identically and differ only
+  in their sections (`system.txt` has only Harness, Communication and Working
+  in codebases; the others add at least Intermediate Commentary, Final Answer
+  and Delegation). A match that fits more than one
   snapshot is unverified; say so in the report. The session also gets
   runtime sections no snapshot holds (on 2.4.1 `# Your Model` and
   `# Code Mode`; 2.1.0 also listed `## Available tools`); on 2.1.0 their only
