@@ -251,9 +251,11 @@ codex/opencode snapshots (the gitignored claude-code/ snapshot stays local).
   `k3.1-pro` does not; 2.4.3 dropped that file, and 2.6.0 appends a Kimi
   paragraph to the base prompt by model family. Read the mapping first, then audit
   the file the session actually gets; if the provider or OpenCode version
-  changes, re-verify with an introspection probe asking for every markdown
-  heading in the harness instructions, verbatim and in order, plus any
-  comment instructions, and match the answer against the snapshot files. A
+  changes, re-verify with an introspection probe asking the session to copy its
+  system instructions verbatim, from the first character to `# Your Model`,
+  and match the answer against the snapshot files (on 2.5.1, 2026-12-22, the
+  copy held 11 of `system.txt`'s 12 fixed lines word for word, while a probe
+  asking only for the headings left out all three real ones). A
   first sentence alone does not identify the file: on 2.5.1 `system.txt`,
   `gpt.txt`, `gpt-6.2.txt` and `gpt-astra.txt` open identically and differ only
   in their sections (`system.txt` has only Harness, Communication and Working

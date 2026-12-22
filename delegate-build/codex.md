@@ -13,12 +13,11 @@ gate: say so and skip the workflow. (SKILL.md says why the gate exists: Phases
 `CODEX_BUILDER_MODEL`, read through `bin/roster-get`; see Doctor and roster
 paths.)
 
-You cannot see your own model slug. The base prompts open alike ("an agent
-based on GPT-6") on Astra and on the builders' model, and `-m`, `--profile`,
-`-c` and `/model` all override `config.toml`, so no file you can read settles
-it. Unless the user named your model in this
-session, ask before announcing anything; that ask is the first approval gate
-below.
+You cannot see your own model slug. The base prompt says only "an agent based
+on GPT-6", on Astra and Sol alike, and `-m`, `--profile`, `-c` and `/model`
+all override `config.toml`, so no file you can read settles it. Unless the
+user named your model in this session, ask before announcing anything; that
+ask is the first approval gate below.
 
 ## Launch and permissions
 

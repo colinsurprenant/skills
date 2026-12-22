@@ -102,8 +102,11 @@ export KIMI_REVIEW_PROMPT="$preamble $1"
 # without a configured one OpenCode asks which to use, a question a headless
 # run cannot answer, so it exited 1 after a complete report (2026-11-29).
 # Inline config reaches the private server through its environment and leaves
-# the user's own OpenCode config alone.
-export OPENCODE_CONFIG_CONTENT='{"websearch":false}'
+# the user's OpenCode config files alone. An inherited one is kept as it is: it
+# may carry the provider, so it has to turn web search off itself.
+if [ -z "${OPENCODE_CONFIG_CONTENT-}" ]; then
+  export OPENCODE_CONFIG_CONTENT='{"websearch":false}'
+fi
 
 # \$KIMI_REVIEW_PROMPT is escaped so the INNER shell expands it, not this one.
 cmd="DIRECTOR_DISABLE=1 DIRECTOR_BIN=/dev/null opencode run --standalone -m $(printf '%q' "$model_arg") \"\$KIMI_REVIEW_PROMPT\""
