@@ -43,7 +43,9 @@ key from then on: it names the project wherever the shell happens to be.
 
 A session keeps no state of its own about the absence. When in doubt, ask
 `status`, and ask it right before anything that only a standing go allows: the
-human can have said off in another session a minute ago. A `state` line that
+human can have said off in another session a minute ago, and another absence
+can have begun. Go ahead only when the state is `on` and the file it prints
+holds the go for that very action. A `state` line that
 reads `off` means that every standing go has ended, whatever ended it. No
 `state` line means that the script did not answer: take nothing under a
 standing go until it does.
@@ -185,7 +187,10 @@ refuses the question tool: ask in plain text. One session gives the brief for
 all of them.
 
 1. Read the whole record, every session's: the return list `status` names, or
-   `director render` filtered by the two tags, each entry in full.
+   `director render` filtered by the two tags, each entry in full. The log
+   also holds what an earlier absence left without a verdict: this absence's
+   entries are those from the `since` that `status` prints on (Director gives
+   its times in UTC). List older ones apart, as left over.
 2. Give the big picture first: what finished, what went wrong, what needs the
    human today. Then the return items in the order they start to cost, each
    with its options and your recommendation. Then the defaults, the three most

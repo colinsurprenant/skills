@@ -66,11 +66,14 @@ resolve() {
   local common name sum
   project="$(CDPATH='' cd -P -- "$1" 2>/dev/null && pwd -P)"
   [ -n "$project" ] || return 1
-  common="$(git -C "$project" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"
-  case "$common" in
-    /*) common="$(CDPATH='' cd -P -- "$common" 2>/dev/null && pwd -P)"
-        [ -n "$common" ] && project="${common%/.git}" ;;
-  esac
+  common="$(git -C "$project" rev-parse --git-common-dir 2>/dev/null)"
+  if [ -n "$common" ]; then
+    # Git answers from the directory it was asked about, unless with a whole
+    # path. The option that always gives one needs git 2.31.
+    case "$common" in /*) ;; *) common="$project/$common" ;; esac
+    common="$(CDPATH='' cd -P -- "$common" 2>/dev/null && pwd -P)"
+    [ -n "$common" ] && project="${common%/.git}"
+  fi
   name="$(printf '%s' "${project##*/}" | LC_ALL=C tr -c 'A-Za-z0-9_' '-' | cut -c1-40)"
   while [ "${name#-}" != "$name" ]; do name="${name#-}"; done
   sum="$(printf '%s' "$project" | cksum)"
@@ -142,13 +145,21 @@ case "${1:-}" in
   status)
     if [ -n "${2:-}" ]; then need_key "$2"; else resolve "$PWD" || die "no project can be told from this directory"; fi
     last_absence
+    # Read before anything is said: an off can come in between, and "on" with
+    # no absence file behind it would be no answer.
+    if [ "$state" = on ]; then
+      body="$(cat "$file" 2>/dev/null)" && [ -n "$body" ] || die "the absence file went away while it was read: ask again"
+    fi
     printf 'state\t%s\n' "$state"
     printf 'key\t%s\n' "$key"
     printf 'project\t%s\n' "$project"
     if [ "$state" = on ]; then printf 'file\t%s\n' "$file"
     elif usable "$home/ready/away-mode.md"; then printf 'ready\t%s\n' "$home/ready/away-mode.md"; fi
-    [ -n "$last" ] && printf 'return_list\t%s\n' "$last/return-list.md"
-    if [ "$state" = on ]; then printf '\n'; cat "$file"; fi
+    if [ -n "$last" ]; then
+      printf 'since\t%s\n' "$(sed -n 's/^\[\(.*\)\] ON$/\1/p' "$last/return-list.md" 2>/dev/null | tail -1)"
+      printf 'return_list\t%s\n' "$last/return-list.md"
+    fi
+    if [ "$state" = on ]; then printf '\n%s\n' "$body"; fi
     exit 0 ;;
 
   prepare)
@@ -241,7 +252,7 @@ fields="$(printf '%s' "$input" | jq -r '
     (.session_id | if type == "string" and test("^[A-Za-z0-9-]{1,80}$") then . else "" end),
     (.stop_hook_active == true),
     (if (.session_crons | type) == "array"
-     then ([.session_crons[] | select((.prompt? | type) == "string" and (.prompt | startswith("AWAY HEARTBEAT")))] | length)
+     then ([.session_crons[] | select(.recurring? == true and (.prompt? | type) == "string" and (.prompt | startswith("AWAY HEARTBEAT")))] | length)
      else "unknown" end),
     (.agent_id != null)
   ] | map(tostring) | join("\u001f")' 2>/dev/null)"

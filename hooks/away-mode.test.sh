@@ -116,6 +116,14 @@ is "status: on" "$(val state)" on
 is "the absence file's path" "$(val file)" "$STATE/$K/current/away-mode.md"
 is "the return list's path" "$(val return_list)" "$STATE/$K/current/return-list.md"
 has "and the absence file itself" "a [link](x)"
+is "since when" "$(val since)" "$(sed -n 's/^\[\(.*\)\] ON$/\1/p' "$STATE/$K/current/return-list.md")"
+is "which is a time" "$(val since | grep -c -E '^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8}$')" 1
+# The file goes away after it was found and before it is read: a cat that
+# fails stands in for that moment.
+mkdir -p "$tmp/nocat"; printf '#!/bin/bash\nexit 1\n' > "$tmp/nocat/cat"; chmod +x "$tmp/nocat/cat"
+out="$(PATH="$tmp/nocat:$PATH" "$H" status "$K" 2>/dev/null </dev/null)"; rc=$?
+is "a file that cannot be read is no answer, not an on" "$rc[$out]" "1[]"
+aw / status "$K"
 out="$(cat "$STATE/$K/current/return-list.md")"
 has "the return list starts with the time it went on" "] ON"
 aw "$tmp/p" on "$K"
@@ -146,6 +154,12 @@ mkdir -p "$tmp/p/deep/er"
 is "a folder below it: the same project" "$(key "$tmp/p/deep/er")" "$K"
 git -C "$tmp/p" worktree add -q "$tmp/p-wt" -b side 2>/dev/null
 is "a worktree of it: the same project" "$(key "$tmp/p-wt")" "$K"
+# A git from before 2.31 prints an option it does not know, and goes on.
+mkdir -p "$tmp/oldgit"
+printf '#!/bin/bash\na=(); for v in "$@"; do case "$v" in --path-format=*) echo "$v" ;; *) a+=("$v") ;; esac; done\nexec "%s" "${a[@]}"\n' "$(command -v git)" > "$tmp/oldgit/git"
+chmod +x "$tmp/oldgit/git"
+old() { (cd "$1" && PATH="$tmp/oldgit:$PATH" "$H" status </dev/null) | awk -F'\t' '$1 == "key" { print $2 }'; }
+is "so with an older git, a folder below and a worktree" "$(old "$tmp/p/deep/er") $(old "$tmp/p-wt")" "$K $K"
 git clone -q "$tmp/p" "$tmp/clone/p" 2>/dev/null
 is "a clone of it: another project" "$([ "$(key "$tmp/clone/p")" != "$K" ] && echo other)" other
 git clone -q --bare "$tmp/p" "$tmp/bare.git" 2>/dev/null
@@ -254,6 +268,8 @@ has "and says why" "this session has no heartbeat"
 silent "the second stop goes through" "$tmp/p" "$(STOP s1 "" true)"
 run "$tmp/p" "$(STOP s1 "$OTHER" false "$TASK")"
 is "another timer and a background task are no heartbeat" "$(json '.decision')" block
+run "$tmp/p" "$(STOP s1 "$(printf '%s' "$BEAT" | sed 's/"recurring":true/"recurring":false/')")"
+is "nor is a one-shot timer with the heartbeat's prompt" "$(json '.decision')" block
 silent "a heartbeat among other timers is one" "$tmp/p" "$(STOP s1 "$OTHER,$BEAT")"
 silent "no list of timers: no block" "$tmp/p" "$(ev Stop s1 ',"stop_hook_active":false')"
 silent "a list that is null: no block" "$tmp/p" "$(ev Stop s1 ',"stop_hook_active":false,"session_crons":null')"
