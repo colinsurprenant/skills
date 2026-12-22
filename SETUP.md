@@ -488,7 +488,11 @@ replaces an ignored file without asking when a branch tracks one of the same
 name. Nothing in a repository is read here, so nothing in one can turn away
 mode on, change an absence or end it.
 
-That holds for files. A project's own Claude Code settings can set variables
+That is so unless the home directory is itself a git checkout. If yours is,
+keep `.away-mode` out of it, and expect every folder below it that has no
+repository of its own to count as one project.
+
+It is also said of files only. A project's own Claude Code settings can set variables
 and run hooks of their own once I trust the folder, and no script can guard
 against that.
 

@@ -33,6 +33,14 @@ for v in $(compgen -e); do
   case "$v" in GIT_*) unset "$v" ;; esac
 done
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+# Twelve hours off UTC, so that a local time given out as UTC is found out.
+export TZ=Etc/GMT-12
+began="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+# in_run <time>: whether that UTC time falls between the start and now.
+in_run() {
+  local t="$1" n; n="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  if [[ "$t" < "$began" || "$t" > "$n" ]]; then echo "no ($t)"; else echo yes; fi
+}
 
 fail=0
 pass()  { printf '%-66s OK\n' "$1"; }
@@ -60,7 +68,8 @@ ev() { printf '{"session_id":"%s","cwd":"/nowhere","hook_event_name":"%s"%s}' "$
 START() { ev SessionStart "$1" ',"source":"startup"'; }
 ASK="$(ev PreToolUse s1 ',"permission_mode":"auto","tool_name":"AskUserQuestion","tool_input":{}')"
 SUB="$(ev SubagentStart s1 ',"agent_id":"a1","agent_type":"Explore"')"
-BEAT='{"id":"c1","schedule":"7 */3 * * *","recurring":true,"prompt":"AWAY HEARTBEAT x-1, armed 2026-12-22. Run"}'
+# beat <key>: that project's heartbeat. BEAT is this one's, once K is known.
+beat() { printf '{"id":"c1","schedule":"7 */3 * * *","recurring":true,"prompt":"AWAY HEARTBEAT %s, armed 2026-12-22. Run"}' "$1"; }
 OTHER='{"id":"c2","schedule":"0 9 * * *","recurring":true,"prompt":"check the AWAY HEARTBEAT"}'
 TASK='{"id":"t1","type":"shell","status":"running","description":"parley listener"}'
 # STOP <session id> <crons> [stop_hook_active] [background tasks]
@@ -116,8 +125,7 @@ is "status: on" "$(val state)" on
 is "the absence file's path" "$(val file)" "$STATE/$K/current/away-mode.md"
 is "the return list's path" "$(val return_list)" "$STATE/$K/current/return-list.md"
 has "and the absence file itself" "a [link](x)"
-is "since when" "$(val since)" "$(sed -n 's/^\[\(.*\)\] ON$/\1/p' "$STATE/$K/current/return-list.md")"
-is "which is a time" "$(val since | grep -c -E '^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8}$')" 1
+is "since when, in UTC" "$(in_run "$(val since)")" yes
 # The file goes away after it was found and before it is read: a cat that
 # fails stands in for that moment.
 mkdir -p "$tmp/nocat"; printf '#!/bin/bash\nexit 1\n' > "$tmp/nocat/cat"; chmod +x "$tmp/nocat/cat"
@@ -194,7 +202,7 @@ printf 'Blocks: none\n' | tee "$tmp/clone/p/.away-mode/current/away-mode.md" > "
 silent "a file inside the project switches nothing on" "$tmp/clone/p" "$(START s1)"
 
 echo "=== SessionStart prints the rules ==="
-aw "$tmp/p" status; K="$(val key)"
+aw "$tmp/p" status; K="$(val key)"; BEAT="$(beat "$K")"
 for source in startup resume clear compact fork; do
   run "$tmp/p" "$(ev SessionStart s1 ",\"source\":\"$source\"")"
   has "source $source" "AWAY MODE IS ON"
@@ -209,6 +217,8 @@ lacks "no block that was not declared" 'Block `'
 lacks "and nothing went wrong" "away-mode hook:"
 run "$tmp/p-wt" "$(START s2)"
 has "in a worktree as well" "Absence file: $STATE/$K/current/away-mode.md"
+run "$tmp/p/gone/since/then" "$(START s1)"
+has "from a folder that a checkout has removed since" "Absence file: $STATE/$K/current/away-mode.md"
 out="$(printf '%s' "$(START s1)" | (cd "$tmp/p" && "$H"))"
 has "with no CLAUDE_PROJECT_DIR, the hook's own directory" "AWAY MODE IS ON"
 
@@ -248,7 +258,7 @@ lacks "one that has its heartbeat is not asked for another" "Arm the heartbeat"
 silent "once: its next turn ends as usual" "$tmp/p" "$(STOP late "$BEAT")"
 run "$tmp/p" "$(STOP late2 "" true)"
 is "another stop hook having blocked first does not skip it" "$(json '.decision')" block
-has "one that has none is told to arm it, with the key" "Its key is $K"
+has "one that has none is told to arm it, with the key" "It has to start with: AWAY HEARTBEAT $K, armed"
 silent "and that ends there" "$tmp/p" "$(STOP late2 "" true)"
 silent "a session that started with the rules is not told again" "$tmp/p" "$(STOP s1 "$BEAT")"
 run "$tmp/p-wt" "$(STOP late3 "$BEAT")"
@@ -270,6 +280,10 @@ run "$tmp/p" "$(STOP s1 "$OTHER" false "$TASK")"
 is "another timer and a background task are no heartbeat" "$(json '.decision')" block
 run "$tmp/p" "$(STOP s1 "$(printf '%s' "$BEAT" | sed 's/"recurring":true/"recurring":false/')")"
 is "nor is a one-shot timer with the heartbeat's prompt" "$(json '.decision')" block
+run "$tmp/p" "$(STOP s1 "$(beat other-1)")"
+is "nor is another project's heartbeat, or one with a wrong key" "$(json '.decision')" block
+run "$tmp/p" "$(STOP s1 "$(beat "${K}0")")"
+is "or with one that only starts the same" "$(json '.decision')" block
 silent "a heartbeat among other timers is one" "$tmp/p" "$(STOP s1 "$OTHER,$BEAT")"
 silent "no list of timers: no block" "$tmp/p" "$(ev Stop s1 ',"stop_hook_active":false')"
 silent "a list that is null: no block" "$tmp/p" "$(ev Stop s1 ',"stop_hook_active":false,"session_crons":null')"
@@ -325,6 +339,8 @@ is "off" "$rc" 0
 E="$(printf '%s' "$out" | sed 's/^.*kept in //')"
 is "the absence is kept whole" "$([ -s "$E/away-mode.md" ] && grep -c 'AWAY DEFAULT' "$E/return-list.md")" 1
 is "with the time it ended" "$(grep -c '\] OFF$' "$E/return-list.md")" 1
+named="$(basename "$E" | sed -E 's/^ended-(.*T..)(..)(..Z)-[0-9]+$/\1:\2:\3/')"
+is "in a folder named by the time in UTC, which sorts" "$(in_run "$named")" yes
 aw "$tmp/p" status
 is "status: off" "$(val state)" off
 is "the return list is still named" "$(val return_list)" "$E/return-list.md"
@@ -350,7 +366,7 @@ got=""
 for round in 1 2 3 4 5 6 7 8; do
   aw / off "$K"; aw "$tmp/p" prepare; fill "$K"
   for i in 1 2 3 4 5 6; do "$H" on "$K" >/dev/null 2>&1 </dev/null & done; wait
-  got="$got$("$H" status "$K" </dev/null | head -1 | cut -f2)$(grep -c '\] ON$' "$L")$(ls "$STATE/$K" | grep -c ready)$(ls "$STATE/$K/current" | grep -c ready) "
+  got="$got$("$H" status "$K" </dev/null | head -1 | cut -f2)$(grep -c '\] ON ' "$L")$(ls "$STATE/$K" | grep -c ready)$(ls "$STATE/$K/current" | grep -c ready) "
 done
 is "six at once: it is on, once" "$got" "on100 on100 on100 on100 on100 on100 on100 on100 "
 # Entries that are being written while an off renames the folder.
@@ -380,6 +396,9 @@ out="$(printf '%s' "$(START s9)" | CLAUDE_PROJECT_DIR="$tmp/p" "$tmp/alone/hooks
 has "and so it does for a declared block" 'the rules file of the `line` block is missing'
 out="$(cd "$tmp/plain" && "$tmp/alone/hooks/away-mode.sh" prepare 2>&1 </dev/null)"
 has "without the template there is no preparing" "the template was not found"
+(cd "$tmp/plain" && "$H" prepare </dev/null >/dev/null)
+out="$("$tmp/alone/hooks/away-mode.sh" on "$(key "$tmp/plain")" 2>&1 </dev/null)"
+has "nor any turning on, since nothing could be checked" "the template was not found"
 mkdir -p "$tmp/home/hooks"
 ln -s "$H" "$tmp/home/hooks/away-mode.sh"
 printf 'Blocks: none\n' > "$STATE/$K/current/away-mode.md"

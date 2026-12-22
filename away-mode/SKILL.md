@@ -129,7 +129,8 @@ restores only `CronCreate` tasks when a session is resumed.
 The absence file gives the cadence. The default is every three hours while
 the queue holds work that waits on nobody, for example `7 */3 * * *`, and once
 a day when every piece is done or parked, for example `7 9 * * *`. Once a week
-is the slowest. The prompt, with the key and today's date filled in:
+is the slowest. The prompt, with the key and today's date filled in. The hook
+knows your heartbeat by its first words, the key included:
 
 > AWAY HEARTBEAT <key>, armed <date>. Run `~/.claude/hooks/away-mode.sh status
 > <key>` and `date`. If there is no `state` line, the script did not answer:
@@ -189,8 +190,8 @@ all of them.
 1. Read the whole record, every session's: the return list `status` names, or
    `director render` filtered by the two tags, each entry in full. The log
    also holds what an earlier absence left without a verdict: this absence's
-   entries are those from the `since` that `status` prints on (Director gives
-   its times in UTC). List older ones apart, as left over.
+   entries are those from the `since` that `status` prints on, in UTC as
+   Director's own times are. List older ones apart, as left over.
 2. Give the big picture first: what finished, what went wrong, what needs the
    human today. Then the return items in the order they start to cost, each
    with its options and your recommendation. Then the defaults, the three most

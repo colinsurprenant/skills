@@ -63,8 +63,11 @@ usable() { [ -f "$1" ] && [ -s "$1" ] && [ -r "$1" ]; }
 # worktrees of a repository share its common git directory, so they are one
 # project. Two clones are two. Outside git the project is the directory.
 resolve() {
-  local common name sum
-  project="$(CDPATH='' cd -P -- "$1" 2>/dev/null && pwd -P)"
+  local common name sum d="$1"
+  # A session can outlive the folder it started in, when a checkout removes
+  # it: the nearest one above that is still there answers for it.
+  while [ ! -d "$d" ] && [ "$d" != / ] && [ "$d" != . ]; do d="$(dirname "$d")"; done
+  project="$(CDPATH='' cd -P -- "$d" 2>/dev/null && pwd -P)"
   [ -n "$project" ] || return 1
   common="$(git -C "$project" rev-parse --git-common-dir 2>/dev/null)"
   if [ -n "$common" ]; then
@@ -107,6 +110,9 @@ last_absence() {
   for d in "$home"/ended-*/; do [ -d "$d" ] && last="${d%/}"; done
 }
 
+# Entries carry the local time, for the human who reads them. What is compared
+# is in UTC: `since`, which Director's times are held against, and the names of
+# the ended folders, which sort.
 now() { date '+%Y-%m-%d %H:%M:%S'; }
 
 # rules_text: what a session is given, whole: where things are, the core rules
@@ -156,7 +162,7 @@ case "${1:-}" in
     if [ "$state" = on ]; then printf 'file\t%s\n' "$file"
     elif usable "$home/ready/away-mode.md"; then printf 'ready\t%s\n' "$home/ready/away-mode.md"; fi
     if [ -n "$last" ]; then
-      printf 'since\t%s\n' "$(sed -n 's/^\[\(.*\)\] ON$/\1/p' "$last/return-list.md" 2>/dev/null | tail -1)"
+      printf 'since\t%s\n' "$(sed -n 's/^\[.*\] ON \(.*Z\)$/\1/p' "$last/return-list.md" 2>/dev/null | tail -1)"
       printf 'return_list\t%s\n' "$last/return-list.md"
     fi
     if [ "$state" = on ]; then printf '\n%s\n' "$body"; fi
@@ -177,20 +183,21 @@ case "${1:-}" in
     need_key "${2:-}"
     [ -d "$home/current" ] && die "an absence is in force for this project already"
     usable "$home/ready/away-mode.md" || die "nothing is prepared for this project"
+    usable "$skill/absence-file-template.md" || die "the template was not found beside this script, so the file cannot be checked against it: run bin/install from its clone"
     # What an instruction of the template starts with, up to its bracket's end
     # or the line's: found anywhere, that instruction is still in the file.
     left="$(grep -o '\[[^]]*' "$skill/absence-file-template.md" 2>/dev/null | grep -n -F -f - "$home/ready/away-mode.md" | head -1)"
     [ -z "$left" ] || die "the file still holds instructions of the template, starting with line $left"
     mv "$home/ready" "$home/current" 2>/dev/null || die "the prepared absence is gone: another session may have turned away mode on, see 'status'"
     # Only the session whose rename went through gets here.
-    printf '[%s] ON\n\n' "$(now)" >> "$home/current/return-list.md"
+    printf '[%s] ON %s\n\n' "$(now)" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$home/current/return-list.md"
     echo "away mode is on: $file"
     exit 0 ;;
 
   off)
     need_key "${2:-}"
     [ -d "$home/current" ] || { echo "away mode is already off for this project"; exit 0; }
-    ended="$home/ended-$(date +%Y-%m-%d-%H%M%S)-$$"
+    ended="$home/ended-$(date -u +%Y-%m-%dT%H%M%SZ)-$$"
     mv "$home/current" "$ended" 2>/dev/null || { [ -d "$home/current" ] && die "cannot rename $home/current"; echo "away mode is already off for this project"; exit 0; }
     printf '[%s] OFF\n\n' "$(now)" >> "$ended/return-list.md"
     echo "away mode is off: the absence is kept in $ended"
@@ -245,14 +252,14 @@ fi
 # Nothing from the input is acted on as text: a value is passed on only when it
 # is one this script knows, and the session id only in the form of one.
 sep=$'\037'
-fields="$(printf '%s' "$input" | jq -r '
+fields="$(printf '%s' "$input" | jq -r --arg key "$key" '
   def known($values): . as $v | if ($values | index($v)) != null then $v else "" end;
   [ (.hook_event_name | known(["SessionStart", "SubagentStart", "PreToolUse", "Stop"])),
     (.tool_name | known(["AskUserQuestion", "EnterPlanMode", "ExitPlanMode"])),
     (.session_id | if type == "string" and test("^[A-Za-z0-9-]{1,80}$") then . else "" end),
     (.stop_hook_active == true),
     (if (.session_crons | type) == "array"
-     then ([.session_crons[] | select(.recurring? == true and (.prompt? | type) == "string" and (.prompt | startswith("AWAY HEARTBEAT")))] | length)
+     then ([.session_crons[] | select(.recurring? == true and (.prompt? | type) == "string" and (.prompt | startswith("AWAY HEARTBEAT " + $key + ",")))] | length)
      else "unknown" end),
     (.agent_id != null)
   ] | map(tostring) | join("\u001f")' 2>/dev/null)"
@@ -264,7 +271,7 @@ joined() { [ -n "$session" ] && [ -e "$home/current/joined/$session" ]; }
 # Makes no folder: after an off that came in between there is none to mark.
 join() { [ -n "$session" ] && : 2>/dev/null > "$home/current/joined/$session"; }
 
-arm="Arm the heartbeat now: one recurring scheduled task (CronCreate) at the cadence the absence file gives, with the prompt the away-mode skill has under \"The heartbeat\". Its key is $key. Then end the turn."
+arm="Arm the heartbeat now: one recurring scheduled task (CronCreate) at the cadence the absence file gives, with the prompt the away-mode skill has under \"The heartbeat\". It has to start with: AWAY HEARTBEAT $key, armed. Then end the turn."
 
 case "$event" in
   SessionStart)
