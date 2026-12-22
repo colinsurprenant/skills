@@ -65,22 +65,24 @@ running inside Claude Code and its system prompt is in your context. Read it
 there.
 
 Sanity markers: AGENT_BEHAVIOR.md's Claude Code routing line says the harness
-already covers faithful reporting, parallel tool calls and confirmation
-before irreversible actions. The live prompt's harness prose, after the
-snapshot's exclusions below, should contain each sentence that claim rests
-on, verbatim. Check it with those exclusions applied: AGENT_BEHAVIOR.md
-itself quotes the reporting sentence, so an unfiltered prompt can pass after
-the harness dropped it.
+already covers faithful reporting and parallel tool calls. The live prompt's
+harness prose, after the snapshot's exclusions below, should contain each
+sentence that claim rests on, verbatim. Check it with those exclusions
+applied: AGENT_BEHAVIOR.md itself quotes the reporting sentence, so an
+unfiltered prompt can pass after the harness dropped it.
 
     Report outcomes faithfully: if tests fail, say so with the output
     Independent tool calls can run in parallel in one response.
-    For actions that are hard to reverse or outward-facing, confirm first
 
 If any is **missing**, treat the entire Claude Code prompt as changed and
 audit it in full, and check whether the routing line's claim still holds: the
-prompt may have reworded the sentence rather than dropped it. (The marker
-used to be the comment-idiom sentence; the Opus 5.5 prompt dropped it by
-2026-11-27, and the comment rule moved to SHARED.)
+prompt may have reworded the sentence rather than dropped it. (Two earlier
+markers left the prompt this way, and each rule moved to SHARED: the
+comment-idiom sentence, gone from the Opus 5.5 prompt by 2026-11-27, and
+"For actions that are hard to reverse or outward-facing, confirm first",
+gone from the Opus 5.6 and Sonnet 5.6 prompts by 2026-12-22 on Claude Code
+2.1.356. The Fable 5.2 prompt still had the second on 2026-12-16, so it is
+no longer a marker on any model.)
 
 Either way, diff first and refresh the baseline last: the order below says
 when the refresh happens, after a full audit too, and the one case where
