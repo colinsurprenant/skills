@@ -552,11 +552,19 @@ session that uses it, and I would find out at the return.
 `claude auth status --text` gives the date, often as a range, and `/login`
 starts a new login. The skill compares the earliest date with my return when it
 prepares an absence. A login I made in December 2026 was good for about four
-weeks. For longer than that, `claude setup-token` makes a token
-that lasts a year, without Remote Control and without the claude.ai
-connectors. All but the four weeks is from the Claude Code docs
-(Authentication). They do not say whether a session that is already running
-recovers after a new login, so I log in before I leave.
+weeks.
+
+For longer than that there is `claude setup-token`. It prints a token that
+lasts a year and changes nothing else: every session of the absence has to be
+started with the token in `CLAUDE_CODE_OAUTH_TOKEN`, and a `/login` in one of
+them puts that session back on a login. To check, run
+`claude auth status --text` in the shell the sessions are started from: the
+line with the end date is there for a login only. With the token there is no
+Remote Control, and no claude.ai connectors.
+
+All but the four weeks is from the Claude Code docs (Authentication). They do
+not say whether a session that is already running recovers after a new login,
+so I log in before I leave.
 
 ### Checking it
 

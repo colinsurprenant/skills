@@ -101,8 +101,9 @@ file is decided by a session alone.
      Using Claude Code does not extend it, and once it has ended every request
      fails in every session that uses it. If it can end before the human is
      back, they run `/login` now, and you read the date again. If a new login
-     is too short as well, say so: SETUP.md names the longer-lived token. If
-     the command gives no date, say that this could not be checked.
+     is too short as well, say so: SETUP.md has the longer-lived token, which
+     every session has to be started with. If the command gives no date, ask
+     whether they use that token, and say so when this could not be checked.
    - **Context.** Auto-compaction is on: without it a full context stops the
      session until the human is back.
    - **Saved notes.** Read what this project's sessions load at startup: its
