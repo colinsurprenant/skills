@@ -13,6 +13,7 @@
 # Commands, for the away-mode skill and bin/doctor:
 #
 #   away-mode.sh status [key]   on or off; when on, the absence file as well
+#   away-mode.sh rules <key>    the rules, as the hook gives them
 #   away-mode.sh prepare        make ready/ for the project of this directory
 #   away-mode.sh on <key>       ready/ becomes current/
 #   away-mode.sh off <key>      current/ becomes ended-<time>/
@@ -101,6 +102,38 @@ last_list() {
 
 now() { date '+%Y-%m-%d %H:%M:%S'; }
 
+# rules_text: what a session is given, whole: where things are, the core rules
+# and the optional blocks the absence file names on its Blocks line.
+rules_text() {
+  local blocks block
+  blocks=" $(grep -m1 '^Blocks:' "$file" | sed 's/^Blocks://' | tr -c 'A-Za-z0-9_-' ' ') "
+  echo "AWAY MODE IS ON for this project. The away-mode hook in this machine's Claude Code settings prints this while the absence file below is in force."
+  echo "Absence file: $file"
+  echo "State and absence file, at any time: $me status $key"
+  case "$blocks" in
+    *" ledger "*) echo "Record: the Director log (the \`ledger\` block below says how)" ;;
+    *) echo "Record: $home/current/return-list.md, written with: $me note $key" ;;
+  esac
+  if ! usable "$skill/rules/core.md" || ! usable "$skill/rules/subagent.md"; then
+    echo "away-mode hook: the rules were not found beside the hook, so they were NOT loaded. Run bin/install from the clone the hook lives in."
+    return 0
+  fi
+  echo
+  cat "$skill/rules/core.md"
+  # Each block once, however often it is named: the text has to stay under the
+  # size Claude Code passes on whole.
+  for block in line channel ledger; do
+    case "$blocks" in *" $block "*) ;; *) continue ;; esac
+    echo
+    if usable "$skill/rules/$block.md"; then cat "$skill/rules/$block.md"
+    else echo "away-mode hook: the rules file of the \`$block\` block is missing."; fi
+  done
+  if printf '%s' "$blocks" | tr ' ' '\n' | grep . | grep -q -v -x -e line -e channel -e ledger -e none; then
+    echo
+    echo "away-mode hook: the absence file's Blocks line names something other than line, channel and ledger. Nothing was loaded for it."
+  fi
+}
+
 case "${1:-}" in
   status)
     if [ -n "${2:-}" ]; then need_key "$2"; else resolve "$PWD" || die "this directory cannot be entered"; fi
@@ -160,8 +193,14 @@ case "${1:-}" in
     echo "added [$name] to $list"
     exit 0 ;;
 
+  rules)
+    need_key "${2:-}"
+    [ "$state" = on ] || { echo "away mode is off for this project"; exit 0; }
+    rules_text
+    exit 0 ;;
+
   '') ;;
-  *) die "unknown command '$1': status, prepare, on, off or note" ;;
+  *) die "unknown command '$1': status, rules, prepare, on, off or note" ;;
 esac
 
 # From here on, the hook. It never fails a session: every path exits 0.
@@ -196,38 +235,6 @@ fields="$(printf '%s' "$input" | jq -r '
     (.agent_id != null)
   ] | map(tostring) | join("\u001f")' 2>/dev/null)"
 IFS="$sep" read -r event tool session active heartbeats in_agent <<< "$fields"
-
-# rules_text: what a session is given, whole: where things are, the core rules
-# and the optional blocks the absence file names on its Blocks line.
-rules_text() {
-  local blocks block
-  blocks=" $(grep -m1 '^Blocks:' "$file" | sed 's/^Blocks://' | tr -c 'A-Za-z0-9_-' ' ') "
-  echo "AWAY MODE IS ON for this project. The away-mode hook in this machine's Claude Code settings prints this while the absence file below is in force."
-  echo "Absence file: $file"
-  echo "State and absence file, at any time: $me status $key"
-  case "$blocks" in
-    *" ledger "*) echo "Record: the Director log (the \`ledger\` block below says how)" ;;
-    *) echo "Record: $home/current/return-list.md, written with: $me note $key" ;;
-  esac
-  if ! usable "$skill/rules/core.md" || ! usable "$skill/rules/subagent.md"; then
-    echo "away-mode hook: the rules were not found beside the hook, so they were NOT loaded. Run bin/install from the clone the hook lives in."
-    return 0
-  fi
-  echo
-  cat "$skill/rules/core.md"
-  # Each block once, however often it is named: the text has to stay under the
-  # size Claude Code passes on whole.
-  for block in line channel ledger; do
-    case "$blocks" in *" $block "*) ;; *) continue ;; esac
-    echo
-    if usable "$skill/rules/$block.md"; then cat "$skill/rules/$block.md"
-    else echo "away-mode hook: the rules file of the \`$block\` block is missing."; fi
-  done
-  if printf '%s' "$blocks" | tr ' ' '\n' | grep . | grep -q -v -x -e line -e channel -e ledger -e none; then
-    echo
-    echo "away-mode hook: the absence file's Blocks line names something other than line, channel and ledger. Nothing was loaded for it."
-  fi
-}
 
 # A session that has the rules leaves its mark in the absence's own folder, so
 # the marks end with the absence.
@@ -267,6 +274,8 @@ case "$event" in
     # it busy: its mark, and not stop_hook_active, is what ends this.
     if [ -n "$session" ] && ! joined; then
       join || exit 0
+      # One that has its heartbeat already is not asked for another.
+      [ "$heartbeats" = 0 ] || arm=""
       jq -n --arg rules "$(rules_text)" --arg arm "$arm" '
         { decision: "block", reason: ("Away mode went on while this session was running. These rules hold for you from now on. " + $arm + "\n\n" + $rules) }'
       exit 0

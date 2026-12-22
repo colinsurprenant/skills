@@ -209,14 +209,17 @@ lacks "and is no unknown name" "names something other"
 blocks "none"
 
 echo "=== several sessions, one absence ==="
+aw / rules "$K"
+has "a session can ask for the rules before its first turn ends" "9. After a compaction or a restart"
 run "$tmp/p" "$(STOP late "$BEAT" false "$TASK")"
 is "a session already running gets the rules at its turn end" "$(json '.decision')" block
 out="$(json '.reason')"
 has "all of them" "9. After a compaction or a restart"
-has "and is told to arm its own heartbeat, with the key" "Its key is $K"
+lacks "one that has its heartbeat is not asked for another" "Arm the heartbeat"
 silent "once: its next turn ends as usual" "$tmp/p" "$(STOP late "$BEAT")"
 run "$tmp/p" "$(STOP late2 "" true)"
 is "another stop hook having blocked first does not skip it" "$(json '.decision')" block
+has "one that has none is told to arm it, with the key" "Its key is $K"
 silent "and that ends there" "$tmp/p" "$(STOP late2 "" true)"
 silent "a session that started with the rules is not told again" "$tmp/p" "$(STOP s1 "$BEAT")"
 run "$tmp/p-wt" "$(STOP late3 "$BEAT")"
@@ -288,6 +291,8 @@ aw "$tmp/p" status
 is "status: off" "$(val state)" off
 is "the return list is still named" "$(val return_list)" "$E/return-list.md"
 silent "the hook is silent again" "$tmp/p" "$(STOP late4 "")"
+aw / rules "$K"
+is "there are no rules to ask for" "$out" "away mode is off for this project"
 silent "for the question tool too" "$tmp/p" "$ASK"
 aw / off "$K"
 is "off a second time does no harm" "$rc $(ls -d "$AWAY_MODE_DIR/$K"/ended-* | wc -l | tr -d ' ')" "0 1"

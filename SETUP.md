@@ -393,7 +393,7 @@ The parts:
   clones of it are two. Outside git the project is the directory the session
   started in.
 - **The script**, `hooks/away-mode.sh`, is the only thing that changes that
-  folder (`status`, `prepare`, `on`, `off`, `note`). The same script is the
+  folder (`status`, `rules`, `prepare`, `on`, `off`, `note`). The same script is the
   hook: it gives each session the rules while away mode is on, and prints
   nothing otherwise, so the feature costs no context while it is off.
 - **The skill**, `away-mode`, holds the procedures: prepare an absence, turn
@@ -516,11 +516,12 @@ Claude Code 2.1.353 (Permission modes, "When auto mode falls back", and the
 settings reference). The skill's prepare step reports the setting and
 recommends it for the absence.
 
-An unattended session runs two commands of the script by itself. Allow them in
-`~/.claude/settings.json`, so that neither can wait on a prompt. `on` and
+An unattended session runs three commands of the script by itself. Allow them in
+`~/.claude/settings.json`, so that none can wait on a prompt. `on` and
 `off` stay out of it: I am there for those.
 
     "Bash(~/.claude/hooks/away-mode.sh status *)",
+    "Bash(~/.claude/hooks/away-mode.sh rules *)",
     "Bash(~/.claude/hooks/away-mode.sh note *)"
 
 With Claude Code's sandbox on, `~/.away-mode` also belongs in

@@ -22,6 +22,7 @@ every session of the project, worktrees included. One script changes it, and
 nothing else does:
 
     ~/.claude/hooks/away-mode.sh status [key]   # on or off; when on, the absence file too
+    ~/.claude/hooks/away-mode.sh rules <key>    # the rules, for a session that has not had them
     ~/.claude/hooks/away-mode.sh prepare        # from the project's directory
     ~/.claude/hooks/away-mode.sh on <key>
     ~/.claude/hooks/away-mode.sh off <key>
@@ -99,10 +100,12 @@ are not. Once is enough for all the project's sessions.
    `on <key>`. It refuses while the file still holds an instruction of the
    template, and says which.
 2. Arm your heartbeat, below, and confirm it with `CronList`.
-3. With several sessions, post on their channel that away mode is on, with
-   the key. A session that is idle takes no turn and so gets no rules: the
-   post wakes it, and the hook does the rest at the end of that turn. If they
-   share no channel, ask the human to type a word in each.
+3. With several sessions, post on their channel that away mode is on, and that
+   each one runs `rules <key>` and `status <key>` before anything else, arms
+   its own heartbeat and answers with its id. The post wakes the idle ones. It
+   is information, and the script is what a session goes by. One that misses
+   the post gets the rules from the hook when its next turn ends. If they share
+   no channel, ask the human to type a word in each.
 4. Rehearse, while the human is still there. They type `/compact` once, and
    you check that the hook printed the rules again after it (the block that
    starts with `AWAY MODE IS ON`, not the summary's words for it), that
