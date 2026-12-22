@@ -524,10 +524,10 @@ the session back. I read this in the docs for
 Claude Code 2.1.353 (Permission modes, "When auto mode falls back", and the
 settings reference).
 
-The setting holds for every session on the machine, so I want it only while I
-am away. The skill recommends it when it prepares an absence, puts it in the
-user settings when away mode goes on, and takes it out at the off, unless
-another project is still away or I keep it for good. In one check on 2.1.356,
+In the user settings file it holds for my other sessions too, so I want it only
+while I am away. The skill recommends it when it prepares an absence, sets it
+when away mode goes on, and at the off tells me that it is still on, which
+projects are still away, and asks whether it goes out. In one check on 2.1.356,
 sessions that were already running picked it up without a relaunch, and had
 their prompts and the plan tools back once it was out. The question tool
 stayed listed in a session that was already running, so there the `PreToolUse`

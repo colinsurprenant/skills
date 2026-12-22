@@ -86,19 +86,18 @@ file is decided by a session alone.
      classifier blocks three actions in a row or twenty in a session.
      `permissions.denyInsteadOfPrompting`, in the user settings or a file
      given with `--settings`, makes Claude Code refuse such a call instead,
-     and the session parks it. Recommend it for the absence only: it holds for
-     every session on the machine and takes plan mode from all of them. With
-     the human's yes, On puts it in the user settings and Off takes it out. If
-     it is there already, ask whether that is for another project's absence or
-     for good. Write the answer into the file, under Context and compaction.
-     (Read in the docs at 2.1.353: Permission modes, and the settings
-     reference. That running sessions pick it up, and drop it again, was seen
-     at 2.1.356.)
+     and the session parks it. Recommend it for the absence, and say that in
+     the user settings it holds for the human's other sessions too, which lose
+     plan mode with it. Write their answer into the file, under Context and
+     compaction: On sets it, and Off asks whether it goes out. (Read in the
+     docs at 2.1.353: Permission modes, and the settings reference. That
+     running sessions pick it up, and drop it again, was seen at 2.1.356.)
    - **The login.** `claude auth status --text` says when the sign-in ends.
      Using Claude Code does not extend it, and once it has ended every request
      fails in every session that uses it. If it can end before the human is
-     back, they run `/login` now, and you read the date again. If the command
-     gives no date, say that this could not be checked.
+     back, they run `/login` now, and you read the date again. If a new login
+     is too short as well, say so: SETUP.md names the longer-lived token. If
+     the command gives no date, say that this could not be checked.
    - **Context.** Auto-compaction is on: without it a full context stops the
      session until the human is back.
    - **Saved notes.** Read what this project's sessions load at startup: its
@@ -122,11 +121,12 @@ are not. Once is enough for all the project's sessions.
 1. Write the human's words into the file's first section, then run
    `on <key>`. It refuses while the file still holds an instruction of the
    template, and says which.
-2. If the file says that the prompt setting goes on for this absence, set
-   `permissions.denyInsteadOfPrompting` to `true` in
-   `~/.claude/settings.json`, and change nothing else there. If the edit is
-   refused, ask the human to make it. It comes before the rehearsal, so that
-   the rehearsal runs with it.
+2. If the file says that the human wants the prompt setting, see to it that
+   `permissions.denyInsteadOfPrompting` is `true` in the user settings file:
+   `settings.json` in `~/.claude`, or in `$CLAUDE_CONFIG_DIR` when that is
+   set. Change nothing else there. From then on a call that would prompt is
+   refused, this edit and the script's `on` and `off` included. When one of
+   those is, the human does it: a command with `!` in front, typed here.
 3. Arm your heartbeat, below, and confirm it with `CronList`.
 4. With several sessions, post on their channel that away mode is on, and that
    each one runs `rules <key>` and `status <key>` before anything else, arms
@@ -213,7 +213,8 @@ setting on a call that would prompt is still refused. One session gives the
 brief for all of them.
 
 1. Read the whole record, every session's: the return list `status` names, or
-   `director render` filtered by the two tags, each entry in full. The log
+   `director render` filtered by the two tags, and by `VERDICT` for an undo
+   that was not carried out, each entry in full. The log
    also holds what an earlier absence left without a verdict: this absence's
    entries are those from the `since` that `status` prints on, in UTC as
    Director's own times are. List older ones apart, as left over.
@@ -240,12 +241,6 @@ enough for all the sessions.
    it names. Without the `ledger` block later verdicts still go there with
    `note`, until another absence goes on: after that they go into its list,
    and still name the entry they are about.
-   Then take `permissions.denyInsteadOfPrompting` out of
-   `~/.claude/settings.json`, if it is there. Leave it only when the absence
-   file says it is there for good, or when `ls -d ~/.away-mode/*/current`
-   names another project that is still away, and say which. If the edit is
-   refused, ask the human to make it: until it is out, no session on the
-   machine can prompt or use plan mode.
 2. With several sessions, post on their channel that away mode is off.
    Without one, each finds out at its next heartbeat.
 3. Then your own chores, as every session does when it learns of the off: put
@@ -254,7 +249,12 @@ enough for all the sessions.
 4. Every standing go ended with `off`. If the human wants one to go on, it
    needs a place later sessions read: the project's own instructions file, or
    the ledger.
-5. Report: off since when, and what still has no verdict.
+5. Report: off since when, what still has no verdict, and whether the prompt
+   setting is still on in the user settings file. If it is, the human's other
+   sessions go without prompts and plan mode until it is out. Name the projects
+   that are still away (`ls ~/.away-mode/*/current/away-mode.md`), recommend
+   to leave it on for those and to take it out when there are none, and do what
+   the human says.
 
 ## Not in this version
 
