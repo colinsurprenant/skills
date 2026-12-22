@@ -223,9 +223,10 @@ judge() {
 
 # unwritten <file name>: for a name in the folder that no file has, what
 # would keep a file written under it from counting. Sets gone_why, to ""
-# when nothing would. Only --where asks, for whoever is about to write
-# there: at the events a file that is not there switches nothing on. A
-# folder with a problem of its own is reported as that, and not here.
+# when nothing would. Asked for whoever is about to write there, by --where
+# and for the return list at SessionStart: an absence file that is not there
+# switches nothing on at the events. A folder with a problem of its own is
+# reported as that, and not here.
 unwritten() {
   local rc
   gone_why=""
@@ -236,6 +237,48 @@ unwritten() {
     1) ;;
     *) gone_why="no file is there, and git could not say whether it tracks that name" ;;
   esac
+}
+
+# judge_list: the return list, which --where and SessionStart both report.
+# Sets list to none, ok or refused, and list_why for a refusal. Its state and
+# why are its own, so what was said of the absence file stands.
+judge_list() {
+  local state why
+  judge "$RETURN_NAME"
+  case "$state" in off) list=none ;; on) list=ok ;; *) list=refused ;; esac
+  list_why="$why"
+  if [ "$state" = off ]; then
+    unwritten "$RETURN_NAME"
+    if [ -n "$gone_why" ]; then list=refused; list_why="$gone_why"; fi
+  fi
+}
+
+# ask_ignored: whether git ignores every name this feature writes in the
+# folder. Sets ignored to yes, no, outside (not a git project) or "" (git did
+# not say), and exclude_path to the repository's own exclude file, the one
+# that is never committed. Asked for each name and not for the folder: with
+# `.local/*` ignored and one name let back in, git calls the folder ignored,
+# and with another file tracked in it, not ignored.
+ask_ignored() {
+  local name rc
+  ignored=""; exclude_path=""
+  if [ "$in_git" != 1 ]; then ignored=outside; return 0; fi
+  exclude_path="$(git -C "$root" rev-parse --git-path info/exclude 2>/dev/null)"
+  case "$exclude_path" in
+    *[$ctl]*) exclude_path="" ;;
+    ''|/*) ;;
+    *) exclude_path="$root/$exclude_path" ;;
+  esac
+  for name in "$FILE_NAME" "$READY_NAME" "$RETURN_NAME" "${ended_path##*/}" "${archive_path##*/}"; do
+    [ -n "$name" ] || continue
+    git -C "$root" check-ignore -q -- ".local/$name" >/dev/null 2>&1; rc=$?
+    case "$rc" in
+      0) ;;
+      1) ignored=no ;;
+      *) ignored=""; return 0 ;;
+    esac
+  done
+  [ -n "$ignored" ] || ignored=yes
 }
 
 # free_name <stem>: <stem>-<date>.md in the folder, with the time and then a
@@ -281,29 +324,26 @@ if [ "${1:-}" = "--where" ]; then
     state=refused; why="the project's path holds a tab or a line break, which away mode does not support"
     ready=0; ready_why="$why"; list=refused; list_why="$why"; dir_why="$why"
     local_dir=""; file=""; ready_path=""; list_path=""; ended_path=""; archive_path=""; ended_all=()
+    ignored=""; exclude_path=""
   else
     # Each of the three files answers for itself, and a name that no file has
     # answers too: where git still tracks it, a file written under it would
     # not count, so whoever is about to write one is told here. The folder's
     # own problem, known before anything is written there, is dir_problem.
     folder_problem
-    # No archive name is offered in a folder with a problem of its own:
-    # nothing could be asked about a name there.
-    ended_path=""; archive_path=""; ended_all=()
+    # No archive name is offered in a folder with a problem of its own, and
+    # nothing is said of what git ignores: nothing could be asked about a
+    # name there.
+    ended_path=""; archive_path=""; ended_all=(); ignored=""; exclude_path=""
     if [ -z "$dir_code" ]; then
       list_ended
       free_name "away-mode-ended"; ended_path="$free"
       free_name "${RETURN_NAME%.md}"; archive_path="$free"
+      ask_ignored
     fi
     judge "$READY_NAME"; ready=0; [ "$state" = on ] && ready=1; ready_why="$why"
     if [ "$state" = off ]; then unwritten "$READY_NAME"; ready_why="$gone_why"; fi
-    judge "$RETURN_NAME"
-    case "$state" in off) list=none ;; on) list=ok ;; *) list=refused ;; esac
-    list_why="$why"
-    if [ "$state" = off ]; then
-      unwritten "$RETURN_NAME"
-      if [ -n "$gone_why" ]; then list=refused; list_why="$gone_why"; fi
-    fi
+    judge_list
     judge "$FILE_NAME"
     if [ "$state" = off ]; then
       unwritten "$FILE_NAME"
@@ -328,6 +368,8 @@ if [ "${1:-}" = "--where" ]; then
   done
   printf 'ended_file\t%s\n' "$(flat "$ended_path")"
   printf 'return_archive\t%s\n' "$(flat "$archive_path")"
+  printf 'ignored\t%s\n' "$ignored"
+  printf 'exclude_file\t%s\n' "$exclude_path"
   printf 'rules\t%s\n' "$(flat "$rules_dir")"
   exit 0
 fi
@@ -348,7 +390,8 @@ shown="$(flat "$file")"
 # Everything past this point reads the event from the hook input, and only a
 # JSON parser reads that soundly: the input carries free text (a tool's
 # input, the last message) that can hold any field name.
-refusal="away-mode hook: the absence file at $shown does NOT count, because $why. Away mode is not on, and no standing go in that file applies."
+stops='"When the folder stops counting" in the away-mode skill'
+refusal="away-mode hook: the absence file at $shown does NOT count, because $why. Away mode is not on, and no standing go in that file applies. A session that was working under it goes by $stops."
 if ! command -v jq >/dev/null 2>&1; then
   # The event is not known here, so the line goes out at every event.
   if [ "$state" = refused ]; then
@@ -429,10 +472,18 @@ case "$event" in
     count_blocks
     echo "AWAY MODE IS ON for this project. This text comes from the away-mode hook in this machine's Claude Code settings, which prints it while the absence file below exists."
     echo "Absence file: $shown"
+    # The return list is judged here too, with or without a ledger: one that
+    # does not count ends the absence for a session, as at a heartbeat.
+    judge_list
     if [ "$want_ledger" = 1 ]; then
       echo "Record: the Director log (the \`ledger\` block below says how)"
+    elif [ "$list" = refused ]; then
+      echo "Record: none that can be used, for the reason in the next line"
     else
       echo "Record: $(flat "$local_dir/$RETURN_NAME") (the return list)"
+    fi
+    if [ "$list" = refused ]; then
+      echo "away-mode hook: the return list at $(flat "$local_dir/$RETURN_NAME") does NOT count, because $list_why. Read nothing in it and write nothing to it, and take every standing go as ended: go by $stops."
     fi
     # Claude Code 2.1.353 sends no permission_mode at SessionStart (seen in a
     # live session), so this line prints only on a version that does.

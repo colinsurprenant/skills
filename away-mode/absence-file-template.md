@@ -86,7 +86,8 @@ saying where its queue is kept.]
 - While the queue holds work that waits on nobody: a heartbeat every [three
   hours, the default].
 - When every piece is done or parked: the low-power state. The session says
-  so in the record and slows its heartbeat to [once a day, the default].
+  so in the record and slows its heartbeat to [once a day, the default; once
+  a week at the slowest, since a scheduled task expires after 30 days].
 - [Anything that should wake the session sooner: a background watcher, a
   date.]
 - [The budget rule, if usage is limited: no agent and no review that the

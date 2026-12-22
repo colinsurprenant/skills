@@ -31,17 +31,24 @@ harnesses this repository reaches have none.
 
 Ask the hook; it is the one place that knows:
 
-    ~/.claude/hooks/away-mode.sh --where "<project directory>"
+    ~/.claude/hooks/away-mode.sh --where '<project directory>'
 
 That path is the link `bin/install` makes. If it is not there, the same file
 sits beside this skill in the clone: `../hooks/away-mode.sh` from this
 skill's own folder. Use whichever exists wherever this file names the hook.
 
-Always name the project directory, in quotes: a path can hold spaces. Without
-one the hook answers for `CLAUDE_PROJECT_DIR`, which a session's shell does
-not have, and then for the shell's current directory, which may by then be
-in another project. For the first call it is the directory this session
-started in. From then on it is
+**Quoting.** Put every path you write into a command in single quotes, and
+write a single quote inside it as `'\''`. Double quotes are not enough: the
+shell still acts on a dollar sign, a backtick, a double quote or a backslash
+in them, and the command then names another path or does not run. This holds
+for every command in this file and for the prompt the heartbeat saves. The
+one path that stays bare is `~/.claude/hooks/away-mode.sh`, because a quoted
+`~` is not expanded.
+
+Always name the project directory. Without one the hook answers for
+`CLAUDE_PROJECT_DIR`, which a session's shell does not have, and then for the
+shell's current directory, which may by then be in another project. For the
+first call it is the directory this session started in. From then on it is
 the parent of `dir` as that call printed it: use that one path in every
 later call, in the heartbeat's prompt, and wherever this file runs the hook.
 `--where` below means the command with that path.
@@ -50,7 +57,8 @@ An answer is whole when it has a `state` line that reads `on`, `off` or
 `refused` and ends with the `rules` line. Anything less is no answer: the
 hook is missing, it failed, or its output was cut. Nothing is known then.
 Wherever this file tests the state, take that for `refused`, with "the hook
-did not answer" as the reason.
+did not answer" as the reason. A heartbeat is the exception: there it costs
+that one turn, as its prompt says.
 
 It prints `key<TAB>value` lines:
 
@@ -69,6 +77,11 @@ It prints `key<TAB>value` lines:
   when it ends, and the name to give its return list afterwards. Each is a
   name that no file has and that git does not track, and is empty when the
   hook found none or the folder has a `dir_problem`;
+- `ignored`: `yes` when git ignores every name away mode writes in the
+  folder, `no` when it does not, `outside` when the project is not in git,
+  and empty when git did not say or the folder has a `dir_problem`;
+- `exclude_file`: the repository's own ignore file that is never committed,
+  which takes the line a `no` calls for. Empty when there is none to name;
 - `rules`: the folder of the rules text.
 
 In the usual git layout the folder is `.local/` at the root of the project's
@@ -86,6 +99,21 @@ under it would be tracked, and `--where` reports that name as refused before
 anything is written there. A `refused` state means that the absence file
 does not count or would not, or that the project is one away mode does not
 support. The `reason` says which: tell the human and stop.
+
+**Renaming.** Every rename in this file is `mv -n '<from>' '<to>'`, which
+replaces nothing. On macOS it says nothing and exits 0 when it did not
+rename, so only a look shows what happened, and another session or a
+checkout can change the folder between two steps. So:
+
+- right before it, run `--where`: the two names have to stand as the step
+  says. If the file has a `Status:` line, read it;
+- right after it, run `--where` again: it has to say what the step says, the
+  old name has to be gone, and the file under the new name has to be there,
+  with that same `Status:` line if it has one.
+
+If the look before does not fit, rename nothing. If the look after does not
+fit, what is there is not yours: change nothing in it. Either way say what
+you saw and stop, unless the step says otherwise.
 
 ## Prepare
 
@@ -108,10 +136,17 @@ absence file is decided by a session alone.
    confirm that the away-mode hook is listed under SessionStart,
    SubagentStart, PreToolUse and Stop, with no matcher on the first two and
    with `AskUserQuestion`, `EnterPlanMode` and `ExitPlanMode` all in the
-   matcher of the third. One that is not listed, or whose matcher leaves
-   something out, is a guard that is missing, and the absence does not
-   start without all four. The
-   human adds what is missing (SETUP.md has the entries). Then ask whether
+   matcher of the third. `/hooks` shows what a hook runs and where it is
+   defined, not whether it runs in the background or on a condition. So read
+   each of the four entries where `/hooks` says it is defined, and only the
+   `hooks` object there: its `type` is `command`, it has no `if`, and `async`
+   and `asyncRewake` are absent or `false`. A handler in the background
+   cannot refuse a call or hold a turn open, and one with an `if` does not
+   run at all outside the tool events. An entry that is not listed, whose
+   matcher leaves something out, that fails this reading, or that neither
+   you nor the human can read, is a guard that is missing, and the absence
+   does not start without all four. The human adds what is missing (SETUP.md
+   has the entries). Then ask whether
    all four were already in the settings when this session started. If
    not, or if nobody can say, the session is relaunched before the absence
    starts, whatever `/hooks` shows: Claude Code picks up an edited settings
@@ -123,21 +158,20 @@ absence file is decided by a session alone.
    `printenv CLAUDE_CODE_DISABLE_CRON` prints nothing: with that variable
    set, no scheduled task fires, one that `CronList` still shows included,
    and nothing would wake the session. If it is set, say so and stop.
-4. Create the folder (`dir`) if it is not there. In a git project, make sure
-   git ignores it. Ask from the directory that holds the folder, the parent
-   of `dir`: it is the main checkout in the usual layout and the worktree
-   itself in the others. `git -C "<that directory>" check-ignore -q .local/`.
-   If it does not, add the line `.local/` to the `info/exclude` file under
-   what `git -C "<that directory>" rev-parse --git-common-dir` prints (an
-   answer that is not an absolute path starts at that directory). That file
-   is local and is never committed. Then ask `check-ignore` again: a line
-   in the project's own `.gitignore`, such as `!.local/`, outranks that
-   file. If git still does not ignore the folder, say so and stop, and
-   write nothing into it. Outside git there is nothing to ignore. Tell the
-   human one thing about an ignored file: git replaces it without asking when a
-   checkout brings a tracked file of the same name. A branch that tracks
-   `.local/away-mode.md` would do that to the absence file, and the hook
-   would then stop counting it.
+4. Create the folder (`dir`) if it is not there, and run `--where` again.
+   Git has to ignore what away mode writes there, and `ignored` says
+   whether it does. Do not ask git yourself: a `GIT_` variable in this shell
+   can make it answer for another repository, and the hook drops those.
+   With `yes` or `outside`, go on. With `no` and an `exclude_file`, add the
+   line `.local/` to that file, on a line of its own, creating its folder
+   if it is missing, and run `--where` once more. That file is local and is
+   never committed. If `ignored` is still `no`, a line in the project's own
+   `.gitignore`, such as `!.local/`, outranks it. Then, and when `ignored`
+   is empty or there is no `exclude_file` to write to, say so and stop, and
+   write nothing into the folder. Tell the human one thing about an ignored
+   file: git replaces it without asking when a checkout brings a tracked file
+   of the same name. A branch that tracks `.local/away-mode.md` would do that
+   to the absence file, and the hook would then stop counting it.
 5. If step 1 found no ready file, copy `absence-file-template.md`, beside
    this file, to the `ready_file` path with `cp -n`, which replaces nothing.
    If it found one, leave it as it is: what the human already confirmed in
@@ -198,8 +232,7 @@ absence file is decided by a session alone.
    - the absence file, read again.
 
    If a line of this list fails, away mode is not safely on: say which, and
-   turn it off again by renaming the file back to `away-mode.ready.md` and
-   deleting the heartbeat.
+   take the on step back, as the end of the next section says.
 
 ## On
 
@@ -220,26 +253,41 @@ are not.
    3, or has been relaunched since, do those two steps now: the four
    entries in `/hooks`, the version, `CLAUDE_CODE_DISABLE_CRON`. A ready
    file says nothing about the session that turns it on. Stop if one fails.
-3. Read the clock with `date`. Set the file's status line to
-   `Status: IN FORCE since <date and time>. The human said: "<their words>"`.
-4. Rename `away-mode.ready.md` to `away-mode.md`.
+3. Read the clock with `date`. Set the ready file's status line to
+   `Status: IN FORCE since <date and time>. The human said: "<their words>"`,
+   with the seconds in the time. That line names this attempt.
+4. Rename `ready_file` to `file`. Right before it, `--where` has to show
+   what step 1 asks for, and right after it `state` on. If the file in
+   force shows another `Status:` line than yours, another session turned
+   away mode on and this attempt did not: leave that file alone, say so and
+   stop.
 5. Run the hook the way a new session would, and read what it prints:
 
-       printf '{"hook_event_name":"SessionStart"}' | CLAUDE_PROJECT_DIR="<project directory>" ~/.claude/hooks/away-mode.sh
+       printf '{"hook_event_name":"SessionStart"}' | CLAUDE_PROJECT_DIR='<project directory>' ~/.claude/hooks/away-mode.sh
 
    That is the rules block. It has to start with `AWAY MODE IS ON` and hold
    the nine numbered rules, with no line that starts with `away-mode hook:`.
    Anything else (nothing printed, a line saying the file does not count, a
    line saying the rules or `jq` were not found) means away mode is not
-   properly on: rename the file back to `away-mode.ready.md`, say why and
-   stop.
+   properly on: take it back (below), say why and stop.
 6. Read the absence file whole.
-7. Arm the heartbeat (next section) and confirm it with `CronList`. If it
-   cannot be created, or `CronList` does not show it, nothing would wake
-   this session: rename the file back to `away-mode.ready.md`, delete with
-   `CronDelete` any heartbeat you did create, say why and stop.
+7. Delete any heartbeat an earlier absence left in this session, a suspended
+   one included. Arm the heartbeat (next section) and confirm it with
+   `CronList`. If it cannot be created, or `CronList` does not show it,
+   nothing would wake this session: take it back (below), say why and stop.
 8. Report in a few lines, without a question: on since when, the heartbeat's
    id and cadence, where the record is, the first pieces of the queue.
+
+**Taking it back.** Steps 5 and 7 and the rehearsal use this. Only the
+absence file this attempt put in force is yours to move: its `Status:` line
+is the one from step 3, which the heartbeat's prompt also quotes. If it is
+that line, rename `file` back to `ready_file`: `--where` has to show `state`
+on, `ready` 0 and no `ready_reason` right before, and `state` off and
+`ready` 1 right after. Then set the line to
+`Status: BEING PREPARED. Not in force.` If the line is another one, or the
+rename does not go through, leave the files as they are and tell the human
+what `--where` says: with `state` on, away mode is still on for this project
+until they end it. In every case, delete your heartbeat.
 
 ## The heartbeat
 
@@ -250,38 +298,47 @@ Code restores only the tasks `CronCreate` made.
 - **Cadence.** The absence file's "Cadence" section decides. The default is
   every three hours while the queue holds work that waits on nobody, for
   example `7 */3 * * *`, and once a day in the low-power state, for example
-  `7 9 * * *`.
+  `7 9 * * *`. Once a week is the slowest a cadence can be: a recurring task
+  expires after 30 days, and a slower one can expire before a turn that
+  would have replaced it.
 - **Before arming, list.** Run `CronList` and create only what is missing.
   Arming without looking leaves duplicates. Claude Code starts a recurring
   task late, by up to half the gap to its next run and 30 minutes at most
   (one that runs every five minutes is the exception), so `CronList` can
   show a daily task's next run half an hour after its schedule.
+- **What counts as a heartbeat**: a task in `CronList` whose prompt starts
+  with `AWAY HEARTBEAT`, a suspended one included. Any other task is
+  something else: never count it as a heartbeat, and never delete it as one.
 - **The prompt**, with the date you arm it, the absence file's `Status:`
   line as it reads then, in place of `<hook>` the hook's full path, written
-  out from the root with no `~` in it, since the prompt quotes it and a
-  quoted `~` is not expanded, and in place of `<project>` the project
-  directory as you passed it:
+  out from the root with no `~` in it, and in place of `<project>` the
+  project directory as you passed it, both by the quoting rule above:
 
   > AWAY HEARTBEAT (armed <date>, under "<the Status line>"). (1) Read the
   > clock with `date`, then ask the hook where things stand:
-  > `"<hook>" --where "<project>"`. Go by the first of these that applies.
+  > `'<hook>' --where '<project>'`. Go by the first of these that applies.
   > (a) The answer is not whole (no `state` line reading `on`, `off` or
-  > `refused`, or no `rules` line at its end), or the state is `refused`,
-  > or there is a `dir_problem`: the folder no longer counts. Do what the
-  > away-mode skill says under "When the folder stops counting", skip steps
-  > 2 to 6, do step 7 and end the turn. (b) The state is `off`: the absence
-  > file is gone. If an `ended` line names a file whose `Status:` line reads
-  > `ENDED` with a time later than the one in the line above, the human
-  > has turned away mode off: delete this heartbeat and stop. If not,
-  > nothing shows that the human ended the absence: this is case (a).
-  > (c) The state is `on` and `return_list_state` is `refused`: this is
-  > case (a). (d) The state is `on` and the file's `Status:` line is not
+  > `refused`, or no `rules` line at its end): the hook did not answer, and
+  > nothing is known. For this turn take nothing under a standing go and
+  > touch nothing in the folder: skip steps 2 to 6, do step 7, say in one
+  > line that the hook did not answer, and end the turn. The next heartbeat
+  > asks again. (b) The state is `refused`, or there is a `dir_problem`: the
+  > absence no longer counts, and it stays that way for you even if a later
+  > answer says otherwise. Do what the away-mode skill says under "When the
+  > folder stops counting", which replaces this heartbeat with a suspended
+  > one, skip steps 2 to 7 and end the turn. (c) The state is `off`: the
+  > absence file is gone. If an `ended` line names a file whose `Status:`
+  > line reads `ENDED` with a time later than the one in the line above, the
+  > human has turned away mode off: delete this heartbeat and stop. If not,
+  > nothing shows that the human ended the absence: this is case (b).
+  > (d) The state is `on` and `return_list_state` is `refused`: this is
+  > case (b). (e) The state is `on` and the file's `Status:` line is not
   > the one above: this is another absence. Run the hook as a new session
-  > would, for "<project>": what it prints has to pass the test of the on
+  > would, for this project: what it prints has to pass the test of the on
   > procedure's step 5, and if it does not, this is case (a). Read those rules and the whole file again, take your queue, your
   > standing goes and the place of the record from them alone, read that
   > record from its start, create the heartbeat again under the new line,
-  > confirm it with `CronList`, and only then delete this one. (e) The
+  > confirm it with `CronList`, and only then delete this one. (f) The
   > state is `on`, the `Status:` line is the one above, and
   > `return_list_state` is `ok` or `none`: go on. Anything else is case
   > (a). (2) Read the absence file again: it is the authority, and the
@@ -294,14 +351,17 @@ Code restores only the tasks `CronCreate` made.
   > holds work that waits on nobody, something is running on it when this
   > turn ends. (5) Look at your return items: has anything unparked one.
   > (6) Write what changed to the record, and nothing when nothing changed.
-  > (7) Run `CronList`. One heartbeat of yours has to be listed: the one
-  > you created last, which after a replacement in this turn is the new
-  > one and not the one that woke you. If none is listed, create one and
-  > confirm it with `CronList`; if it cannot be created, say so at the end
-  > of the turn, since nothing will wake you again, and record it as a
-  > return item unless this is case (a). If that one was armed more than 25 days ago, create it again with today's
-  > date, confirm the new one with `CronList`, and only then delete the
-  > old one. If more than one is listed, delete all but the one you created
+  > (7) Run `CronList`, and look only at the tasks whose prompt starts with
+  > `AWAY HEARTBEAT`: any other task is not a heartbeat, so neither count it
+  > nor delete it. One has to be listed: the one you created last, which
+  > after a replacement in this turn is the new one and not the one that
+  > woke you. If none is listed, create one and confirm it with `CronList`;
+  > if it cannot be created, say so at the end of the turn, since nothing
+  > will wake you again, and record it as a return item unless this is case
+  > (a). If that one was armed more than 25 days ago, or its next run falls
+  > more than 29 days after it was armed, create it again with today's date,
+  > confirm the new one with `CronList`, and only then delete the old one.
+  > If more than one is listed, delete all of them but the one you created
   > last. Do not end on a question.
 
   Step 1 is how a second session in the same project learns, at its next
@@ -319,11 +379,21 @@ Code restores only the tasks `CronCreate` made.
   at the active cadence, confirm it, then delete the low-power one. Keep exactly
   one heartbeat: a watcher that never fires wakes nobody.
 - **Expiry.** A recurring task expires 30 days after it is created, which
-  is why step 7 of the prompt replaces it at 25.
+  is why step 7 of the prompt replaces it after 25, and sooner when its next
+  run would come too late to do so: a weekly one can run on day 24 and next
+  on day 31.
 
 ## The record
 
-Without the `ledger` block the record is the `return_list` file. Append one
+Without the `ledger` block the record is the `return_list` file. Before your
+first entry in it, and again after a git command that changed files in the
+checkout or a cleanup, run `--where`: `state` has to be `on`, with no
+`dir_problem` and a `return_list_state` of `ok` or `none`. If the hook does
+not answer, write nothing there: put the entry in the last message of the
+turn, and append it once the hook answers. Any other answer is the next
+section's case.
+
+Append one
 paragraph per entry with the shell (`>>`), each with the time from `date`
 and a number from the shell's `$RANDOM`, and rewrite nothing: a tool that
 writes the whole file back can drop an entry another session added.
@@ -352,24 +422,53 @@ for a return item. The tag comes first in both.
 
 A checkout can replace an ignored file and a cleanup can remove it, so
 during an absence `--where` can come back with `state` refused, a
-`dir_problem`, `return_list_state` refused, no answer at all, or `off` with
-no ended file to show that the human said so. Whichever it is, the same
-holds from then on:
+`dir_problem`, `return_list_state` refused, or `off` with no ended file to
+show that the human said so. At a session start the hook says the same in a
+line that holds `does NOT count`. An answer that is not whole is not this
+case: nothing is known then, and you ask again at the next heartbeat.
 
-- every standing go has ended: take nothing further under one;
+Whichever it is, and wherever you learn it, the absence is suspended: it is
+over for this session until the human is at the terminal again, **even if a
+later answer says that it counts**. A file that comes back did not come back
+by the human's word. From then on:
+
+- every standing go has ended: take nothing further under one, and finish
+  only the work that needs no go;
 - write nothing into that folder, the return list included, and take
   nothing in it as the human's word or as your own record;
-- finish only the work that needs no go, and keep the heartbeat, so that
-  the session is still there when the human is back;
+- replace the heartbeat with the suspended one below: create it, confirm it
+  with `CronList`, then delete every other heartbeat. If it cannot be
+  created, keep the old one and say so. The suspended prompt is what carries
+  this across a compaction, after which the hook prints the rules again if
+  the file counts again by then;
 - end each turn with one line, `AWAY MODE NO LONGER COUNTS since <time>:
   <reason>`, and say it first at the return.
 
-In the last of those cases, the absence file gone with nothing else wrong,
-the folder itself is not in doubt: at the return, a return list that still
-counts is read as usual.
+The suspended heartbeat runs once a day, for example `7 9 * * *`. It takes
+the `Status:` line from the heartbeat it replaces, and the rest is filled in
+as in the usual one:
 
-Return and off each start by asking `--where`, and each says what it does
-in this case.
+> AWAY HEARTBEAT, SUSPENDED since <time>: <reason> (armed <date>, under
+> "<the Status line>"). That absence is over for you until the human is at
+> the terminal, whatever the hook or any file says now: no standing go
+> applies, and apart from the look in step 1 you read and write nothing in
+> its folder. (1) Read the clock with `date`, then ask the hook:
+> `'<hook>' --where '<project>'`. If the answer is whole (it ends with the
+> `rules` line), the state is `off`, there is no `dir_problem`, and an
+> `ended` line names a file whose `Status:` line reads `ENDED` with a time
+> later than the one in the line above, the human has turned away mode off:
+> delete this heartbeat and stop. Any other answer changes nothing. (2) Look
+> at your background agents and tasks, and carry on only with work that
+> needs no go. (3) Run `CronList`, and look only at the tasks whose prompt
+> starts with `AWAY HEARTBEAT`. If the one you created last was armed more
+> than 25 days ago, create it again with this same prompt and today's date
+> as the date it was armed, and confirm it with `CronList`. Then delete all
+> of them but the one you created last. (4) End the turn with the line
+> `AWAY MODE NO LONGER COUNTS since <time>: <reason>`, and not on a question.
+
+Only the human's word at the terminal ends a suspension. Return and off each
+start by asking `--where`, and each says what it does in this case. What
+counts by then is read as usual: the human is there to judge it.
 
 ## Return
 
@@ -378,7 +477,13 @@ laying out the list and waiting for their verdicts is not a stall, and what
 they ask is their own word. Away mode stays on until they say off, and the
 hook still refuses the question tool: ask in plain text.
 
-1. Run `--where` before anything else. If the state is `refused`, or there
+1. Run `--where` before anything else. If your heartbeat is a suspended one
+   (`CronList` shows it), say so first: since when, why, and that you took
+   nothing under a standing go after that. If the human then says that the
+   absence goes on, and
+   `state` is `on` and `return_list_state` is not `refused`, arm the usual
+   heartbeat under the file's `Status:` line and delete the suspended one.
+   If the state is `refused`, or there
    is a `dir_problem`, or `return_list_state` is `refused`: tell the human
    the reason, and in the steps below read nothing in that folder and write
    nothing there. With a ledger the steps still apply to the log. Without
@@ -425,7 +530,7 @@ hook still refuses the question tool: ask in plain text.
 7. If the human stops before the end, list what has no verdict yet. Those
    entries stay open, and the list stays where it is. Once every entry is
    settled and away mode is off, rename the list to the `return_archive`
-   path, as the last steps of off do.
+   path, as step 8 of off does.
 
 ## Off
 
@@ -434,20 +539,26 @@ Only when the human says so in their own message at the terminal.
 1. Run `--where`. If the state is `refused`, or there is a `dir_problem`,
    the folder does not count: delete your heartbeat with `CronDelete`, read,
    rename and write nothing in that folder, tell the human what `--where`
-   says, and stop here. If the state is `off`, away mode is already off:
-   delete your heartbeat if you still have one, say so, and stop here.
-2. Rename the file to the `ended_file` path that `--where` printed, with
-   `mv -n`. The hook chose that name: `away-mode-ended-<date>.md`, or a
-   longer one when that is taken or tracked. If the key is empty, the hook
-   found no name: say so and stop. Run `--where` again: the state has to be
-   `off` now, with no `dir_problem`. If it is still `on`, the rename did
-   not happen. If the state is `refused` or there is a `dir_problem`, the
-   folder changed under you. Either way say so and stop, and edit nothing
-   there.
-3. Read the clock, and set the status line of the file you renamed to
+   says, and stop here. If the state is `off`, read the `Status:` line of
+   each file an `ended` line names. One that still reads `IN FORCE` is an
+   off that was interrupted after its rename, and the other sessions still
+   wait for its end: go on with that file at step 3. If more than one reads
+   so, show the human their lines and ask which to finish. If none does,
+   away mode is already off: delete your heartbeat if you still have one,
+   say so, and stop here.
+2. Rename `file` to the `ended_file` path that `--where` printed. The hook
+   chose that name: `away-mode-ended-<date>.md`, or a longer one when that is
+   taken or tracked. If the key is empty, the hook found no name: say so and
+   stop. Right after the rename, `--where` has to show `state` off and no
+   `dir_problem`, and an `ended` line has to name that path, with the
+   `Status:` line you read before the rename. If its line reads `ENDED`
+   instead, another session has just finished this off: go on at step 4.
+   Anything else means that the rename did not happen or that the folder
+   changed under you: say so and stop, and edit nothing there.
+3. Read the clock, and set the status line of that file to
    `Status: ENDED <date and time>. Not in force.` The file is kept as the
    record of the absence and as a starting point for the next one.
-4. Delete the heartbeat with `CronDelete`. It stays deleted: the way back
+4. Delete your heartbeat with `CronDelete`. It stays deleted: the way back
    from low power does not apply once away mode is off. Tell the human which
    background agents and tasks you started under the absence are still
    running, and stop the ones they do not want to go on. Another session in
@@ -467,7 +578,7 @@ Only when the human says so in their own message at the terminal.
    should have it (the project's own instructions file, or the ledger).
 8. Run `--where` once more. If `return_list_state` is `ok` and every entry
    in the list is settled, rename the list to the `return_archive` path it
-   prints, with `mv -n`: the next absence starts its own. If entries are
+   prints: the next absence starts its own. If entries are
    still open, leave the list where it is and tell the human: a return can
    still settle them there, and the next absence does not start while the
    list is in the way. If that key is empty, or the state is `refused`,

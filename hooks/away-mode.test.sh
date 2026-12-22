@@ -267,6 +267,29 @@ has "nor does another repository named there" "does NOT count, because git track
 out="$(printf '%s' "$START" | GIT_LITERAL_PATHSPECS=1 CLAUDE_PROJECT_DIR="$tmp/tracked" "$H" 2>/dev/null)"
 has "nor does a variable that changes how git reads a path" "does NOT count, because git tracks it"
 
+echo "=== the return list is judged at session start ==="
+repo "$tmp/list" || exit 1
+absence "$tmp/list"
+printf 'AWAY DEFAULT ...\n' > "$tmp/list/.local/away-mode-return.md"
+run "$tmp/list" "$START"
+has "one that counts is the record" "Record: $tmp/list/.local/away-mode-return.md (the return list)"
+lacks "and nothing is said against it" "away-mode hook:"
+git -C "$tmp/list" add -f .local/away-mode-return.md
+run "$tmp/list" "$START"
+has "one that git tracks: said, with the reason" "away-mode hook: the return list at $tmp/list/.local/away-mode-return.md does NOT count, because git tracks it"
+lacks "and it is not named as the record" "(the return list)"
+has "every standing go is said to have ended" "take every standing go as ended"
+has "the rules are still printed" "bound by rules 1, 3 and 4"
+rm "$tmp/list/.local/away-mode-return.md"
+run "$tmp/list" "$START"
+has "its name still tracked, the file gone: said as well" "does NOT count, because no file is there, and git tracks that name"
+absence "$tmp/list" "ledger"
+run "$tmp/list" "$START"
+has "with a ledger the record is the log" "Record: the Director log"
+has "and the list is judged all the same" "the return list at $tmp/list/.local/away-mode-return.md does NOT count"
+run "$tmp/list" "$ASK"
+is "the guards hold" "$(json '.hookSpecificOutput.permissionDecision')" deny
+
 echo "=== a .local folder that is a repository of its own does not count ==="
 # What a submodule at .local looks like after a recursive clone: the outer
 # index holds the folder as one entry, and the file is tracked inside it.
@@ -629,6 +652,51 @@ is "and no archive name is offered in a folder with a problem" "$(where "$tmp/li
 is "so is a folder that is a repository of its own" "$(where "$tmp/nested" dir_problem)" "it is not part of the project's own checkout (a submodule or a nested repository)"
 is "and a folder that is a clone, outside git" "$(where "$tmp/plainclone" dir_problem)" "it is a git repository of its own"
 is "no directory given: the current one" "$(cd "$tmp/plain" && "$H" --where | awk -F'\t' '$1 == "state" { print $2 }')" on
+# Whether git ignores what away mode writes in the folder, and the file that
+# takes the line when it does not. Prepare acts on these two and asks git
+# nothing itself.
+repo "$tmp/ign" || exit 1
+is "git does not ignore the folder" "$(where "$tmp/ign" ignored)" no
+is "the file for the line, as a whole path" "$(where "$tmp/ign" exclude_file)" "$tmp/ign/.git/info/exclude"
+git -C "$tmp/ign" worktree add -q "$tmp/ign-wt" -b ign-wt 2>/dev/null
+is "from a worktree: the same file" "$(where "$tmp/ign-wt" exclude_file)" "$tmp/ign/.git/info/exclude"
+mkdir -p "$tmp/ign/.git/info"
+printf '.local/\n' >> "$tmp/ign/.git/info/exclude"
+is "with the line there, before the folder is" "$(where "$tmp/ign" ignored)" yes
+absence "$tmp/ign"
+is "and once the folder is there" "$(where "$tmp/ign" ignored)" yes
+is "from a worktree as well" "$(where "$tmp/ign-wt" ignored)" yes
+: > "$tmp/ign/.local/notes.md"
+git -C "$tmp/ign" add -f .local/notes.md
+is "another file git tracks in the folder changes nothing" "$(where "$tmp/ign" ignored)" yes
+out="$(GIT_DIR="$tmp/off/.git" GIT_WORK_TREE="$tmp/off" "$H" --where "$tmp/ign" 2>/dev/null)"
+has "another repository named in the environment is not the one asked" "ignored"$'\t'"yes"
+has "nor the one whose file is named" "exclude_file"$'\t'"$tmp/ign/.git/info/exclude"
+printf '!.local/\n' > "$tmp/ign/.gitignore"
+is "a rule of the project's own that outranks the line" "$(where "$tmp/ign" ignored)" no
+# Every name is asked about: one let back in is one a commit can pick up.
+repo "$tmp/ign-one" || exit 1
+printf '.local/*\n!.local/away-mode-return.md\n' > "$tmp/ign-one/.gitignore"
+is "one name let back in is not ignored" "$(where "$tmp/ign-one" ignored)" no
+mkdir -p "$tmp/ign-one/.git/info"
+printf '.local/\n' >> "$tmp/ign-one/.git/info/exclude"
+is "and the line for the whole folder covers it" "$(where "$tmp/ign-one" ignored)" yes
+printf '.local/*\n!.local/away-mode-ended-*.md\n' > "$tmp/ign-one/.gitignore"
+: > "$tmp/ign-one/.git/info/exclude"
+is "nor is the name an off renames to" "$(where "$tmp/ign-one" ignored)" no
+is "outside git there is nothing to ignore" "$(where "$tmp/plain" ignored)" outside
+is "and no file for a line" "$(where "$tmp/plain" exclude_file)" ""
+is "nothing is said of a folder with a problem" "$(where "$tmp/linkdir" ignored)$(where "$tmp/linkdir" exclude_file)" ""
+# A git that fails on this question alone: not known is not ignored.
+mkdir -p "$tmp/bin-shim"
+printf '#!/bin/bash\ncase " $* " in *" check-ignore "*) exit 128 ;; esac\nexec "%s" "$@"\n' "$(command -v git)" > "$tmp/bin-shim/git"
+chmod +x "$tmp/bin-shim/git"
+out="$(PATH="$tmp/bin-shim:$PATH" "$H" --where "$tmp/ign" 2>/dev/null)"
+is "git cannot say: neither yes nor no" "$(printf '%s\n' "$out" | awk -F'\t' '$1 == "ignored" { print "[" $2 "]" }')" "[]"
+has "and the rest of the answer still comes" "rules"$'\t'"/"
+# A git directory kept elsewhere, under a name that cannot be printed whole.
+git init -q --separate-git-dir "$tmp/kept"$'\t'"apart" "$tmp/ign-apart"
+is "an exclude file whose path cannot be printed whole is not named" "$(where "$tmp/ign-apart" ignored)[$(where "$tmp/ign-apart" exclude_file)]" "no[]"
 
 echo "=== the settings entries bin/doctor reports ==="
 # bin/doctor reads the user settings file through trim/compact-point.js. An

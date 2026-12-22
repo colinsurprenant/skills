@@ -487,7 +487,8 @@ the project is a git project and git cannot be asked. Outside git nothing can
 tell where a file came from, so there a file counts as it is, unless its
 `.local` folder is itself a git repository. The file being prepared and the
 return list are held to the same test, before the skill renames the one or
-reads the other back. A project whose path holds a tab or a line break is
+reads the other back, and a session start says so when the return list does
+not count. A project whose path holds a tab or a line break is
 not supported: the hook stays silent there, and its `--where` mode says why.
 
 The check is made each time the hook runs. Git replaces an ignored file
@@ -495,10 +496,14 @@ without asking when a checkout brings a tracked file of the same name, so a
 branch that tracks `.local/away-mode.md` can replace an absence file in
 force. The hook stops counting it from its next run, and a session's
 heartbeat asks the hook before it does anything else. What a session read in
-between is not covered.
+between is not covered. Once a session has been told that the file does not
+count, the absence is over for that session until I am back at the terminal,
+even if the file counts again later: its heartbeat is replaced by one that
+says so and only watches for the off.
 
 The skill's prepare step adds `.local/` to the `info/exclude` file of the
-project's git directory when git does not already ignore it.
+project's git directory when the hook says that git does not already ignore
+what away mode writes there.
 
 ### Permission prompts
 
