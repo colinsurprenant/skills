@@ -56,10 +56,11 @@ Rules:
    background task must be set to bring you back. If your queue is empty,
    say so in the record, slow your timers and keep one.
 9. After a compaction or a restart, list your timers first. If a heartbeat
-   is marked SUSPENDED, or you know that you suspended this absence, it is
-   over for you, whatever this block says: go by the away-mode skill under
-   "When the folder stops counting". Otherwise read this block and the
-   absence file again, re-arm what is missing, then carry on.
+   for this project is marked SUSPENDED, or you know that you suspended this
+   absence and the human has not taken that back, it is over for you,
+   whatever this block says: go by the away-mode skill under "When the folder
+   stops counting". Otherwise read this block and the absence file again,
+   re-arm what is missing, then carry on.
 
 A sub-agent you dispatch is bound by rules 1, 3 and 4. It reports a choice
 back to you and records nothing itself.

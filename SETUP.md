@@ -404,8 +404,9 @@ The parts:
 events a settings file registers it under, and the feature needs all four.
 Put them in `~/.claude/settings.json`, so that every project has them:
 inside the `hooks` object, beside `PreCompact` if you have it, with your
-home directory spelled out and the path in single quotes of its own, with a
-single quote inside it written as `'\\''`. A project's own
+home directory spelled out and the path in single quotes of its own. A single
+quote inside the path is `'\''` to the shell, which JSON writes as `'\\''`. A
+project's own
 `.claude/settings.json` takes the same entries for that project alone.
 
     "SessionStart": [

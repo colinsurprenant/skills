@@ -222,9 +222,11 @@ absence file is decided by a session alone.
    once, and you run this list and report it:
    - who you are, your workstream and your directory;
    - your last handoff, or without a ledger your place in the queue;
-   - the away rules are in your context again. If they are not, the
-     SessionStart entry is missing, hooks are switched off
-     (`disableAllHooks`) or the hook failed;
+   - the hook has printed the away rules again after the compaction: the
+     block itself, word for word, that starts with `AWAY MODE IS ON`. What
+     the compaction's own summary says of the rules does not count. If the
+     block is not there, the SessionStart entry is missing, hooks are
+     switched off (`disableAllHooks`) or the hook failed;
    - `CronList` shows the heartbeat. If it does not, arm it again and note
      in the record what the compaction did to it;
    - one call to the question tool is refused by the hook, which shows the
@@ -314,10 +316,13 @@ Code restores only the tasks `CronCreate` made.
   suspended one included. Any other task is something else, a heartbeat for
   another project included: never count it, and never delete it as one.
 - **Replacing it**: create the new one, confirm it with `CronList`, and only
-  then delete the old one. A session holds 50 scheduled tasks at most: when
-  the new one is refused for that, delete the old one first and create the
-  new one right after. If none is listed in the end, nothing will wake you:
-  say so at the end of the turn. Every replacement in this file goes this way.
+  then delete every other heartbeat of yours. In three cases delete them all
+  first, and create and confirm the new one after: when you suspend the
+  absence, when the human ends a suspension, and when the new one is refused
+  because a session holds 50 scheduled tasks at most. In the first two, one
+  left over would decide wrongly about the standing goes. If none is listed
+  in the end, nothing will wake you: say so at the end of the turn. Every
+  replacement in this file goes this way.
 - **The prompt**, with the date you arm it, the absence file's `Status:`
   line as it reads then, in place of `<hook>` the hook's full path, written
   out from the root with no `~` in it, and in place of `<project>` the
@@ -445,9 +450,9 @@ by the human's word. From then on:
   only the work that needs no go;
 - write nothing into that folder, the return list included, and take
   nothing in it as the human's word or as your own record;
-- replace the heartbeat with the suspended one below. Here the old one goes
-  even when the new one cannot be created: with no heartbeat nothing wakes
-  you, and with the old one the standing goes could come back;
+- replace the heartbeat with the suspended one below, every old one deleted
+  first and gone even when the new one cannot be created: with no heartbeat
+  nothing wakes you, and with an old one the standing goes could come back;
 - stay suspended after a compaction or a restart. If the file counts again by
   then, the hook prints the rules as if nothing had happened, and at a turn
   end it can ask for a heartbeat. The suspended prompt tells you better, and
@@ -490,10 +495,10 @@ laying out the list and waiting for their verdicts is not a stall, and what
 they ask is their own word. Away mode stays on until they say off, and the
 hook still refuses the question tool: ask in plain text.
 
-1. Run `--where` before anything else. If your heartbeat is a suspended one
-   (`CronList` shows it), say so first: since when, why, and that you took
-   nothing under a standing go after that. If the human then says that the
-   absence goes on, and
+1. Run `--where` before anything else. If you suspended the absence
+   (`CronList` shows a suspended heartbeat, or you remember it), say so
+   first: since when, why, and that you took nothing under a standing go
+   after that. If the human then says that the absence goes on, and
    `state` is `on` and `return_list_state` is not `refused`, replace the
    suspended heartbeat with the usual one, under the file's `Status:` line.
    If the state is `refused`, or there
@@ -561,10 +566,13 @@ Only when the human says so in their own message at the terminal.
    - a file starts with `ENDED` and quotes that line: the off got as far as
      step 3, here or in another session. Go on with that file at step 4, and
      leave out what the record shows as done;
-   - no file has that line, or you have no heartbeat: if one starts with
-     `IN FORCE`, show the human its line and ask whether to finish that off
-     at step 3. If not, away mode is already off: delete your heartbeat if
-     you still have one, say so, and stop here.
+   - no file has that line, or you have no heartbeat, which deletes itself
+     when it fires after step 3: show the human the line of each file that
+     starts with `IN FORCE`, and of the one that starts with `ENDED` and
+     ended last, and ask whether one of these offs is still to be finished,
+     the first kind from step 3 and the second from step 4. If none is, away
+     mode is already off: delete your heartbeat if you still have one, say
+     so, and stop here.
 2. Rename `file` to the `ended_file` path that `--where` printed. The hook
    chose that name: `away-mode-ended-<date>.md`, or a longer one when that is
    taken or tracked. If the key is empty, the hook found no name: say so and
@@ -595,15 +603,18 @@ Only when the human says so in their own message at the terminal.
    nobody extended has ended with the file. A go that continues is written
    in the ended file and in the record, and a later session reads neither by
    itself: tell the human so, and where they could put it if later sessions
-   should have it (the project's own instructions file, or the ledger).
+   should have it (the project's own instructions file, or the ledger). Right
+   before you write in a list file, run `--where`: with `state` on, another
+   absence has begun and the list is its own, so say the lines in the
+   conversation instead.
 8. Run `--where` once more. If the state is `on`, another absence has begun
    and the list is its own now: leave it, and tell the human. If the state is
    `off`, `return_list_state` is `ok` and every entry in the list is settled,
    rename the list to the `return_archive` path it prints: the next absence
-   starts its own. If entries are
-   still open, leave the list where it is and tell the human: a return can
-   still settle them there, and the next absence does not start while the
-   list is in the way. If that key is empty, or the state is `refused`,
+   starts its own. If entries are still open, leave the list where it is and
+   tell the human: a return can still settle them there, and the next absence
+   does not start while the list is in the way. If that key is empty, or the
+   state is `refused`,
    leave the list where it is and tell the human. With `none`, or with a
    ledger, there is nothing to rename.
 9. Delete your heartbeat with `CronDelete`. It goes last because it is what
