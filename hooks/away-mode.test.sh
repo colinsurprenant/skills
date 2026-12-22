@@ -390,6 +390,11 @@ rm "$tmp/nosub/away-mode/rules/subagent.md"
 mkdir "$tmp/nosub/away-mode/rules/subagent.md"
 out="$(printf '%s' "$START" | CLAUDE_PROJECT_DIR="$tmp/rs" "$tmp/nosub/hooks/away-mode.sh" 2>/dev/null)"
 has "nor is a folder of that name" "away-mode hook: the rules for sub-agents were not found"
+# A declared block whose rules file is empty is a block that is missing.
+: > "$tmp/nosub/away-mode/rules/channel.md"
+absence "$tmp/rs" "channel"
+out="$(printf '%s' "$START" | CLAUDE_PROJECT_DIR="$tmp/rs" "$tmp/nosub/hooks/away-mode.sh" 2>/dev/null)"
+has "a declared block with an empty rules file" 'away-mode hook: the `channel` block is declared and its rules file is missing.'
 
 echo "=== a file reached through a link does not count ==="
 repo "$tmp/linkdir" || exit 1
@@ -588,6 +593,11 @@ mkdir -p "$tmp/ended/.local"
 printf 'Status: ENDED 2099-01-01 00:00. Not in force.\n' > "$tmp/ended/.local/away-mode-ended-2099-01-01.md"
 git -C "$tmp/ended" add -f .local/away-mode-ended-2099-01-01.md
 is "an ended file git tracks is not named" "$(where "$tmp/ended" ended)" ""
+# A tracked name with brackets in it: git finds a file by its own name
+# before it reads the name as a pattern, so this one is tracked like any.
+printf 'Status: ENDED 2099-01-01 00:00. Not in force.\n' > "$tmp/ended/.local/away-mode-ended-[x].md"
+git -C "$tmp/ended" add -f ".local/away-mode-ended-[x].md"
+is "nor one whose name git reads as a pattern" "$(where "$tmp/ended" ended)" ""
 : > "$tmp/ended/.local/away-mode-ended-2026-01-01.md"
 : > "$tmp/ended/.local/away-mode-ended-2026-02-01.md"
 is "every one that counts is named" "$(where "$tmp/ended" ended)" "$tmp/ended/.local/away-mode-ended-2026-01-01.md

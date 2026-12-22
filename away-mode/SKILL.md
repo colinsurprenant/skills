@@ -111,10 +111,12 @@ absence file is decided by a session alone.
    matcher of the third. One that is not listed, or whose matcher leaves
    something out, is a guard that is missing, and the absence does not
    start without all four. The
-   human adds what is missing (SETUP.md has the entries) and then relaunches
-   this session. Claude Code picks up an edited settings file by itself,
-   but it decides when a session starts whether `/plan` goes through
-   `ExitPlanMode`, which is the call the hook refuses.
+   human adds what is missing (SETUP.md has the entries). Then ask whether
+   all four were already in the settings when this session started. If
+   not, or if nobody can say, the session is relaunched before the absence
+   starts, whatever `/hooks` shows: Claude Code picks up an edited settings
+   file by itself, but it decides when a session starts whether `/plan`
+   goes through `ExitPlanMode`, which is the call the hook refuses.
 3. Check `claude --version`: it has to be 2.1.330 or later. Before that, a
    recurring task expires after seven days, and the heartbeat renews itself
    only at 25. On an older version say so and stop. Check also that
@@ -255,9 +257,10 @@ Code restores only the tasks `CronCreate` made.
   (one that runs every five minutes is the exception), so `CronList` can
   show a daily task's next run half an hour after its schedule.
 - **The prompt**, with the date you arm it, the absence file's `Status:`
-  line as it reads then, in place of `<hook>` the hook's path as you ran it
-  above, and in place of `<project>` the project directory as you passed
-  it:
+  line as it reads then, in place of `<hook>` the hook's full path, written
+  out from the root with no `~` in it, since the prompt quotes it and a
+  quoted `~` is not expanded, and in place of `<project>` the project
+  directory as you passed it:
 
   > AWAY HEARTBEAT (armed <date>, under "<the Status line>"). (1) Read the
   > clock with `date`, then ask the hook where things stand:
@@ -304,7 +307,7 @@ Code restores only the tasks `CronCreate` made.
   Step 1 is how a second session in the same project learns, at its next
   heartbeat, that the human turned away mode off in the first or started
   another absence, and how a session learns that its absence file or its
-  return list was replaced or removed. An absence file that is gone is not
+  return list no longer counts or is gone. An absence file that is gone is not
   an off: a cleanup that deletes ignored files takes the folder with it,
   and only the ended file that off leaves behind shows the human's word.
 - **The low-power state.** When every piece of the queue is done or parked,
@@ -381,7 +384,8 @@ hook still refuses the question tool: ask in plain text.
    nothing there. With a ledger the steps still apply to the log. Without
    one, what you can give is what this session remembers: say that it is
    only that. If the state is `off`, say first that the absence file is
-   gone, and whether an `ended` line shows that away mode was turned off. The
+   gone, and whether an `ended` line names a file whose `Status:` line reads
+   `ENDED` later than this absence began, which is what shows an off. The
    return list answers for itself in the next step.
 2. Read the whole record: every `AWAY DEFAULT` and every `FOR THE RETURN`,
    and every `VERDICT` and `UNDONE` an earlier return left. An entry is
@@ -405,15 +409,16 @@ hook still refuses the question tool: ask in plain text.
    three most worth a look first, each with its undo.
 5. Every number and every date in the brief cites the record entry it comes
    from. One you worked out again says so.
-6. Take a verdict on each default that is not settled (keep or undo) and
-   an answer on each return item that is not, and write each to the record
+6. Take a verdict on each default that has none yet (keep or undo) and an
+   answer on each return item that has none, and write each to the record
    as you get it, as a `VERDICT` entry in the human's words. With a
    ledger, the verdict on a default is a decision that
    supersedes it (`--refs` with the default's id), and the answer to a
    return item is a decision, after which the open item is resolved. Both
    then leave the log's digest, so a later absence does not find them
    again. For a verdict to undo, record it at once as an `open-item` that
-   cites the default and gives the human's words, carry the undo out, then
+   starts with `FOR THE RETURN`, cites the default and gives the human's
+   words, so that the two tags find it, carry the undo out, then
    record the superseding decision and resolve that open item. Until then
    the default stays in the digest with the undo it is owed beside it. Carry out the undos, those an earlier return left owing
    included, and record each as `UNDONE` once it is done.

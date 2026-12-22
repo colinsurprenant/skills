@@ -501,6 +501,10 @@ check_cmd "jq (away-mode hook)" jq "without it the hook loads no rules and guard
 # same read of the user file as the section above.
 if [ -z "$cp_enabled" ] || [ "$cp_state" = unreadable ]; then
   row "away-mode hook entries" " n/a  " "the user settings file was not read (see Context strategy above)"
+elif [ -z "$cp_deny_prompting" ]; then
+  # deny_prompting is the helper's last line: without it the answer was cut,
+  # and an empty "missing" would read as "all four in place".
+  row "away-mode hook entries" " n/a  " "trim/compact-point.js --doctor did not answer in full"
 else
   if [ -z "$cp_away_missing" ] && [ -z "$cp_away_gaps" ]; then
     row "away-mode hook entries" "$OK" "$cp_away_hooks"

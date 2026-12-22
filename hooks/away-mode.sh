@@ -463,7 +463,11 @@ case "$event" in
         ledger)  [ "$want_ledger" = 1 ] || continue ;;
       esac
       echo
-      cat "$rules_dir/$block.md" 2>/dev/null || echo "away-mode hook: the \`$block\` block is declared and its rules file is missing."
+      if usable "$rules_dir/$block.md"; then
+        cat "$rules_dir/$block.md"
+      else
+        echo "away-mode hook: the \`$block\` block is declared and its rules file is missing."
+      fi
     done
     if [ "$n_unknown" -gt 0 ]; then
       echo
