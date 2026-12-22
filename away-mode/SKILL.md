@@ -34,8 +34,8 @@ key from then on: it names the project wherever the shell happens to be.
 
 With the prompt setting on (Prepare, step 3), for this absence or another
 project's, a call that would prompt is refused, also while the human is there.
-When that stops a step of Prepare, On or Off, the human does it in a terminal
-on the machine.
+When that stops a step and they are there, in Prepare, On, Return or Off, they
+do it in a terminal on the machine. While they are away it is parked.
 
 - **The absence file**, `away-mode.md`, is the authority: the risk line, the
   standing goes, the queue, the cadence. Only the human changes it.
