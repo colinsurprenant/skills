@@ -450,8 +450,9 @@ home directory spelled out and the path in quotes of its own. A project's own
     ]
 
 Claude Code normally picks up edits to hooks in a settings file while it
-runs. A session that does not have them needs a relaunch: `/hooks` lists
-what a session has. What each entry does while an absence file is in force:
+runs, and `/hooks` lists what a session has. Relaunch a session that was
+running when the entries went in all the same: whether `/plan` goes through
+`ExitPlanMode` is decided when a session starts. What each entry does while an absence file is in force:
 
 - `SessionStart` prints the rules at a new session, after a resume, after
   `/clear` and after a compaction. Leave its matcher out: a matcher that
@@ -470,8 +471,8 @@ The hook needs `jq`. Without it, it loads no rules and guards nothing, and
 says so in the session.
 
 Two side effects of the entries, both from the Claude Code docs. With
-`ExitPlanMode` in a hook matcher, `/plan` enters plan mode instead of opening
-its sidebar. And the four hooks run in every session on the machine: in a
+`ExitPlanMode` in a hook matcher when a session starts, `/plan` enters plan
+mode instead of opening its sidebar. And the four hooks run in every session on the machine: in a
 project with no absence file each one looks for the file and exits.
 
 ### What counts as an absence file
@@ -505,8 +506,8 @@ The hook covers the question tool and plan mode. It does not cover a
 permission prompt, and nobody answers one during an absence. In the
 `default`, `acceptEdits` and `plan` modes a prompt waits, and some actions
 still prompt in `bypassPermissions`. In `auto` mode,
-Claude Code goes back to prompting after three blocked actions in a row, or
-twenty in a session. After three in a row the first prompt times out after
+Claude Code goes back to prompting after its classifier blocks three actions
+in a row, or twenty in a session. After three in a row the first prompt times out after
 two minutes and the session carries on, but outside Code Mode the next one
 in the same run waits for an answer.
 
@@ -517,8 +518,9 @@ prompt, and the session parks it under its rule 4. It needs Claude Code
 2.1.319 or later, and a project's own settings cannot set it. With it on,
 Claude Code also leaves out the question tool, and the plan tools except
 for a teammate in an agent team, so the `PreToolUse` entry has little left
-to refuse. In `auto` mode a turn then ends after twenty refused calls in a
-row, and the heartbeat brings the session back. I read this in the docs for
+to refuse. In `auto` mode a turn then ends after twenty calls in a row that
+the classifier blocked or a safety check refused, and the heartbeat brings
+the session back. I read this in the docs for
 Claude Code 2.1.353 (Permission modes, "When auto mode falls back", and the
 settings reference). The skill's prepare step reports the setting and
 recommends it for the absence.
@@ -556,7 +558,8 @@ did not, so the line did not print. Each of these is one run on one version.
 
 One rough edge: a headless `claude -p` run started inside a project that is
 away gets the rules too, and its turn end is blocked once like any other,
-which usually costs that run one extra turn.
+which usually costs that run one extra turn. A run that returns structured
+output ends anyway.
 
 ### Not in this version
 

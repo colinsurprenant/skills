@@ -145,10 +145,6 @@ folder_problem() {
     dir_code=link; dir_why="it is a symbolic link"
   elif [ -e "$local_dir" ] && [ ! -d "$local_dir" ]; then
     dir_code=notdir; dir_why="it is not a folder"
-  elif [ -d "$local_dir" ] && { [ ! -r "$local_dir" ] || [ ! -x "$local_dir" ]; }; then
-    # Nothing in it can be looked at, so the events find no file there and
-    # stay silent; --where says why for whoever is about to use the folder.
-    dir_code=closed; dir_why="it cannot be read"
   elif [ "$git_unsure" = 1 ]; then
     dir_code=unsure; dir_why="this is a git project and git could not be asked about it"
   elif [ "$in_git" = 1 ] && git -C "$root" ls-files -s -- ':(icase).local' 2>/dev/null |
@@ -166,7 +162,7 @@ folder_problem() {
     # .git entry git cannot use, which git would answer for as if it were
     # part of the checkout around it.
     if [ -e "$local_dir/.git" ] || [ -L "$local_dir/.git" ] ||
-       [ "$(git -C "$local_dir" rev-parse --show-toplevel 2>/dev/null)" != "$root" ]; then
+       { [ -x "$local_dir" ] && [ "$(git -C "$local_dir" rev-parse --show-toplevel 2>/dev/null)" != "$root" ]; }; then
       dir_code=foreign; dir_why="it is not part of the project's own checkout (a submodule or a nested repository)"
     fi
   elif [ -e "$local_dir/.git" ] || [ -L "$local_dir/.git" ] ||
@@ -177,6 +173,11 @@ folder_problem() {
     # of a bare repository is tested by hand too, for when git is not there
     # to ask.
     dir_code=clone; dir_why="it is a git repository of its own"
+  fi
+  # Last, so that what git says about the folder comes first: a folder that
+  # cannot be listed or entered. Nothing in it can be relied on.
+  if [ -z "$dir_code" ] && [ -d "$local_dir" ] && { [ ! -r "$local_dir" ] || [ ! -x "$local_dir" ]; }; then
+    dir_code=closed; dir_why="it cannot be read"
   fi
 }
 
@@ -196,6 +197,7 @@ judge() {
     link)    why="its folder is a symbolic link"; return 0 ;;
     foreign) why="its folder is not part of the project's own checkout (a submodule or a nested repository)"; return 0 ;;
     clone)   why="its folder is a git repository of its own, so the file may have come with a clone"; return 0 ;;
+    closed)  why="its folder cannot be read"; return 0 ;;
   esac
   if [ -L "$path" ] || [ ! -f "$path" ]; then
     why="it is not a regular file"
@@ -252,19 +254,22 @@ free_name() {
   done
 }
 
-# last_ended: the newest away-mode-ended-*.md in the folder that counts, the
-# file an off leaves behind. Sets ended_last to its path, or to "". Called
+# list_ended: the away-mode-ended-*.md files in the folder that count, which
+# are the files an off leaves behind. Sets the array ended_all. Called
 # before the three files are judged: it uses judge itself.
-last_ended() {
+list_ended() {
   local f
-  ended_last=""
+  ended_all=()
   for f in "$local_dir"/away-mode-ended-*.md; do
     [ -e "$f" ] || [ -L "$f" ] || continue
     judge "${f##*/}"
     [ "$state" = on ] || continue
-    if [ -z "$ended_last" ] || [ "$f" -nt "$ended_last" ]; then ended_last="$f"; fi
+    ended_all[${#ended_all[@]}]="$f"
   done
 }
+
+# usable <file>: a regular file that can be read and holds something.
+usable() { [ -f "$1" ] && [ -s "$1" ] && [ -r "$1" ]; }
 
 if [ "${1:-}" = "--where" ]; then
   locate "${2:-${CLAUDE_PROJECT_DIR:-$PWD}}"
@@ -275,7 +280,7 @@ if [ "${1:-}" = "--where" ]; then
   if [ "$path_bad" = 1 ]; then
     state=refused; why="the project's path holds a tab or a line break, which away mode does not support"
     ready=0; ready_why="$why"; list=refused; list_why="$why"; dir_why="$why"
-    local_dir=""; file=""; ready_path=""; list_path=""; ended_path=""; archive_path=""; ended_last=""
+    local_dir=""; file=""; ready_path=""; list_path=""; ended_path=""; archive_path=""; ended_all=()
   else
     # Each of the three files answers for itself, and a name that no file has
     # answers too: where git still tracks it, a file written under it would
@@ -284,9 +289,9 @@ if [ "${1:-}" = "--where" ]; then
     folder_problem
     # No archive name is offered in a folder with a problem of its own:
     # nothing could be asked about a name there.
-    ended_path=""; archive_path=""; ended_last=""
+    ended_path=""; archive_path=""; ended_all=()
     if [ -z "$dir_code" ]; then
-      last_ended
+      list_ended
       free_name "away-mode-ended"; ended_path="$free"
       free_name "${RETURN_NAME%.md}"; archive_path="$free"
     fi
@@ -318,7 +323,9 @@ if [ "${1:-}" = "--where" ]; then
   printf 'return_list\t%s\n' "$(flat "$list_path")"
   printf 'return_list_state\t%s\n' "$list"
   printf 'return_list_reason\t%s\n' "$list_why"
-  printf 'ended_last\t%s\n' "$(flat "$ended_last")"
+  for f in ${ended_all[@]+"${ended_all[@]}"}; do
+    printf 'ended\t%s\n' "$(flat "$f")"
+  done
   printf 'ended_file\t%s\n' "$(flat "$ended_path")"
   printf 'return_archive\t%s\n' "$(flat "$archive_path")"
   printf 'rules\t%s\n' "$(flat "$rules_dir")"
@@ -439,11 +446,11 @@ case "$event" in
       "") ;;
       *) echo "Permission mode: $mode." ;;
     esac
-    if [ -z "$rules_dir" ] || [ ! -r "$rules_dir/core.md" ]; then
+    if [ -z "$rules_dir" ] || ! usable "$rules_dir/core.md"; then
       echo "away-mode hook: the rules were not found beside the hook, so they were NOT loaded. Run bin/install from the clone the hook lives in."
       exit 0
     fi
-    if [ ! -r "$rules_dir/subagent.md" ]; then
+    if ! usable "$rules_dir/subagent.md"; then
       echo "away-mode hook: the rules for sub-agents were not found beside the hook, so a sub-agent would get none. Run bin/install from the clone the hook lives in."
     fi
     echo "Rules file: $(flat "$rules_dir/core.md")"
@@ -469,7 +476,7 @@ case "$event" in
     ;;
 
   SubagentStart)
-    [ -n "$rules_dir" ] && [ -r "$rules_dir/subagent.md" ] || exit 0
+    [ -n "$rules_dir" ] && usable "$rules_dir/subagent.md" || exit 0
     jq -n --arg file "$shown" --rawfile rules "$rules_dir/subagent.md" '
       { hookSpecificOutput: { hookEventName: "SubagentStart",
           additionalContext: ("Absence file: " + $file + "\n\n" + $rules) } }'

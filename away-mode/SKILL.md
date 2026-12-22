@@ -62,8 +62,9 @@ It prints `key<TAB>value` lines:
   or why one written there would not;
 - `return_list` and `return_list_state`: the return list, and `none`, `ok`
   or `refused`, with a `return_list_reason`;
-- `ended_last`: the newest `away-mode-ended-*.md` file in the folder that
-  counts, which is the file an off leaves behind. Empty when there is none;
+- `ended`: one line for each `away-mode-ended-*.md` file in the folder that
+  counts. Those are the files an off leaves behind. No such line when
+  there is none;
 - `ended_file` and `return_archive`: the name to give the absence file
   when it ends, and the name to give its return list afterwards. Each is a
   name that no file has and that git does not track, and is empty when the
@@ -110,9 +111,10 @@ absence file is decided by a session alone.
    matcher of the third. One that is not listed, or whose matcher leaves
    something out, is a guard that is missing, and the absence does not
    start without all four. The
-   human adds what is missing (SETUP.md has the entries). Claude Code
-   normally picks up an edited settings file by itself; if `/hooks` still
-   does not list an entry, a relaunch is the fix.
+   human adds what is missing (SETUP.md has the entries) and then relaunches
+   this session. Claude Code picks up an edited settings file by itself,
+   but it decides when a session starts whether `/plan` goes through
+   `ExitPlanMode`, which is the call the hook refuses.
 3. Check `claude --version`: it has to be 2.1.330 or later. Before that, a
    recurring task expires after seven days, and the heartbeat renews itself
    only at 25. On an older version say so and stop. Check also that
@@ -122,9 +124,9 @@ absence file is decided by a session alone.
 4. Create the folder (`dir`) if it is not there. In a git project, make sure
    git ignores it. Ask from the directory that holds the folder, the parent
    of `dir`: it is the main checkout in the usual layout and the worktree
-   itself in the others. `git -C <that directory> check-ignore -q .local/`.
+   itself in the others. `git -C "<that directory>" check-ignore -q .local/`.
    If it does not, add the line `.local/` to the `info/exclude` file under
-   what `git -C <that directory> rev-parse --git-common-dir` prints (an
+   what `git -C "<that directory>" rev-parse --git-common-dir` prints (an
    answer that is not an absolute path starts at that directory). That file
    is local and is never committed. Then ask `check-ignore` again: a line
    in the project's own `.gitignore`, such as `!.local/`, outranks that
@@ -161,15 +163,15 @@ absence file is decided by a session alone.
    - **Permission prompts.** In the `default`, `acceptEdits` and `plan`
      modes a permission prompt waits for an answer, and some actions still
      prompt in `bypassPermissions`. In `auto` mode Claude Code goes back to
-     prompting after three blocked actions in a row, or twenty in the
-     session. After three in a row the first prompt times out after two
+     prompting after its classifier blocks three actions in a row, or
+     twenty in the session. After three in a row the first prompt times out after two
      minutes, and outside Code Mode the next one in that run waits until
      somebody answers. `permissions.denyInsteadOfPrompting`, set to `true`
      in the user settings file or passed with `--settings` when the session
      is launched, makes Claude Code refuse such a call instead, and the
      session parks it under rule 4. With it on, in `auto` mode, a turn ends
-     after twenty refused calls in a row, and the heartbeat brings the
-     session back. Recommend the setting for the absence. This is how Claude
+     after twenty calls in a row that the classifier blocked or a safety
+     check refused, and the heartbeat brings the session back. Recommend the setting for the absence. This is how Claude
      Code 2.1.353 documents it (Permission modes, and the settings
      reference): on a later version, read those two pages again before
      relying on it.
@@ -249,8 +251,9 @@ Code restores only the tasks `CronCreate` made.
   `7 9 * * *`.
 - **Before arming, list.** Run `CronList` and create only what is missing.
   Arming without looking leaves duplicates. Claude Code starts a recurring
-  task late by up to half its interval, 30 minutes at most, so `CronList`
-  can show a daily task's next run half an hour after its schedule.
+  task late, by up to half the gap to its next run and 30 minutes at most
+  (one that runs every five minutes is the exception), so `CronList` can
+  show a daily task's next run half an hour after its schedule.
 - **The prompt**, with the date you arm it, the absence file's `Status:`
   line as it reads then, in place of `<hook>` the hook's path as you ran it
   above, and in place of `<project>` the project directory as you passed
@@ -258,13 +261,13 @@ Code restores only the tasks `CronCreate` made.
 
   > AWAY HEARTBEAT (armed <date>, under "<the Status line>"). (1) Read the
   > clock with `date`, then ask the hook where things stand:
-  > `<hook> --where "<project>"`. Go by the first of these that applies.
+  > `"<hook>" --where "<project>"`. Go by the first of these that applies.
   > (a) The answer is not whole (no `state` line reading `on`, `off` or
   > `refused`, or no `rules` line at its end), or the state is `refused`,
   > or there is a `dir_problem`: the folder no longer counts. Do what the
   > away-mode skill says under "When the folder stops counting", skip steps
   > 2 to 6, do step 7 and end the turn. (b) The state is `off`: the absence
-  > file is gone. If `ended_last` names a file whose `Status:` line reads
+  > file is gone. If an `ended` line names a file whose `Status:` line reads
   > `ENDED` with a time later than the one in the line above, the human
   > has turned away mode off: delete this heartbeat and stop. If not,
   > nothing shows that the human ended the absence: this is case (a).
@@ -291,8 +294,9 @@ Code restores only the tasks `CronCreate` made.
   > (7) Run `CronList`. One heartbeat of yours has to be listed: the one
   > you created last, which after a replacement in this turn is the new
   > one and not the one that woke you. If none is listed, create one and
-  > confirm it with `CronList`; if it cannot be created, record that as a
-  > return item, since nothing will wake you again. If that one was armed more than 25 days ago, create it again with today's
+  > confirm it with `CronList`; if it cannot be created, say so at the end
+  > of the turn, since nothing will wake you again, and record it as a
+  > return item unless this is case (a). If that one was armed more than 25 days ago, create it again with today's
   > date, confirm the new one with `CronList`, and only then delete the
   > old one. If more than one is listed, delete all but the one you created
   > last. Do not end on a question.
@@ -334,8 +338,8 @@ and an undo that has been carried out gets a line of its own:
 
     UNDONE 2026-03-05 09:20:11: AWAY DEFAULT 2026-03-02 14:10:05 #21877.
 
-Should two entries ever share a name, a verdict also quotes the first words
-of the one it settles.
+Should two entries ever share a name, a verdict and an `UNDONE` line also
+quote the first words of the entry they mean.
 
 With the `ledger` block the same two texts are Director entries, on your own
 workstream: a `decision` for a default, an `open-item` at risk `escalate`
@@ -377,18 +381,21 @@ hook still refuses the question tool: ask in plain text.
    nothing there. With a ledger the steps still apply to the log. Without
    one, what you can give is what this session remembers: say that it is
    only that. If the state is `off`, say first that the absence file is
-   gone, and whether `ended_last` shows that away mode was turned off. The
+   gone, and whether an `ended` line shows that away mode was turned off. The
    return list answers for itself in the next step.
 2. Read the whole record: every `AWAY DEFAULT` and every `FOR THE RETURN`,
-   and every `VERDICT` and `UNDONE` an earlier return left. An entry that
-   a `VERDICT` names is settled: list it as settled, and do not ask about
-   it again. An undo that has its `UNDONE` line is done: do not repeat it.
+   and every `VERDICT` and `UNDONE` an earlier return left. An entry is
+   settled when a `VERDICT` names it and, where that verdict is to undo, an
+   `UNDONE` line names it too. Do not ask again about an entry that has its
+   verdict, and do not repeat an undo that has its `UNDONE` line. An undo
+   without one is still owed.
    For the return list file go by `return_list_state`. `ok`: read the file.
    `none`: no return list was found. Say that: it does not show that
    nothing was recorded. With a ledger, `director render` lists the entries
    and the two tags find them; read each one in full with `director show`.
-   There, an entry that has left the digest is settled, and a default that
-   is still listed has no verdict yet or an undo still owed.
+   There, an entry that has left the digest is settled. A default that is
+   still listed has no verdict yet, unless an open item beside it says that
+   its undo is owed.
 3. Check the entries. A default without an undo, or a tag that is not at
    the start, is a gap: say so in the brief, and append a correction rather
    than editing the entry.
@@ -405,9 +412,10 @@ hook still refuses the question tool: ask in plain text.
    supersedes it (`--refs` with the default's id), and the answer to a
    return item is a decision, after which the open item is resolved. Both
    then leave the log's digest, so a later absence does not find them
-   again. For a verdict to undo, carry the undo out first and record the
-   decision after it: until then the default stays in the digest, where a
-   later return finds the undo still owed. Carry out the undos, those an earlier return left owing
+   again. For a verdict to undo, record it at once as an `open-item` that
+   cites the default and gives the human's words, carry the undo out, then
+   record the superseding decision and resolve that open item. Until then
+   the default stays in the digest with the undo it is owed beside it. Carry out the undos, those an earlier return left owing
    included, and record each as `UNDONE` once it is done.
 7. If the human stops before the end, list what has no verdict yet. Those
    entries stay open, and the list stays where it is. Once every entry is

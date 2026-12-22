@@ -22,8 +22,10 @@ What this replaces while it is on:
   fresh session is due" goes on the return list, not into a turn end.
 
 The record is named above. When it is a file, that file is the return list:
-appended to and never rewritten, one entry per default and per return item,
-each with the time read from the clock.
+appended to and never rewritten, one entry per default and per return item.
+Each starts with its tag, the time read from the clock and a number from the
+shell's `$RANDOM`: together they name the entry, and a verdict at the return
+cites that name.
 
 Rules:
 1. Never stop on a choice. No question tool, no plan mode, no turn that ends

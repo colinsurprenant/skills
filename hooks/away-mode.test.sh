@@ -332,6 +332,21 @@ if [ "$(id -u)" != 0 ]; then
   chmod 000 "$tmp/closed/.local"
   is "a folder that cannot be read is named as a problem" "$("$H" --where "$tmp/closed" | awk -F'\t' '$1 == "dir_problem" { print $2 }')" "it cannot be read"
   chmod 755 "$tmp/closed/.local"
+  # Entered but not listed: a file under a known name can still be reached,
+  # and it does not count. What git says about such a folder comes first.
+  repo "$tmp/exec" || exit 1
+  absence "$tmp/exec"
+  chmod 111 "$tmp/exec/.local"
+  run "$tmp/exec" "$START"
+  has "a file in a folder that cannot be listed" "does NOT count, because its folder cannot be read"
+  chmod 755 "$tmp/exec/.local"
+  repo "$tmp/execnest" || exit 1
+  git init -q "$tmp/execnest/.local"
+  printf 'Blocks: none\n' > "$tmp/execnest/.local/away-mode.md"
+  chmod 111 "$tmp/execnest/.local"
+  run "$tmp/execnest" "$START"
+  has "a nested repository that cannot be listed is still one" "does NOT count, because its folder is not part of the project's own checkout"
+  chmod 755 "$tmp/execnest/.local"
   repo "$tmp/unread" || exit 1
   absence "$tmp/unread"
   chmod 000 "$tmp/unread/.local/away-mode.md"
@@ -368,6 +383,13 @@ absence "$tmp/rs"
 out="$(printf '%s' "$START" | CLAUDE_PROJECT_DIR="$tmp/rs" "$tmp/nosub/hooks/away-mode.sh" 2>/dev/null)"
 has "sub-agent rules missing: session start says so" "away-mode hook: the rules for sub-agents were not found"
 has "and still prints the session's rules" "AWAY MODE IS ON"
+: > "$tmp/nosub/away-mode/rules/subagent.md"
+out="$(printf '%s' "$START" | CLAUDE_PROJECT_DIR="$tmp/rs" "$tmp/nosub/hooks/away-mode.sh" 2>/dev/null)"
+has "an empty file of sub-agent rules is no rules" "away-mode hook: the rules for sub-agents were not found"
+rm "$tmp/nosub/away-mode/rules/subagent.md"
+mkdir "$tmp/nosub/away-mode/rules/subagent.md"
+out="$(printf '%s' "$START" | CLAUDE_PROJECT_DIR="$tmp/rs" "$tmp/nosub/hooks/away-mode.sh" 2>/dev/null)"
+has "nor is a folder of that name" "away-mode hook: the rules for sub-agents were not found"
 
 echo "=== a file reached through a link does not count ==="
 repo "$tmp/linkdir" || exit 1
@@ -421,7 +443,8 @@ git -C "$tmp/ma"$'\t'"in" worktree add -q "$tmp/wt-clean" -b wt 2>/dev/null
 absence "$tmp/wt-clean"
 is "a worktree of an unsupported main checkout is refused" "$("$H" --where "$tmp/wt-clean" | awk -F'\t' '$1 == "state" { print $2 }')" refused
 silent "and its own file switches nothing on" "$tmp/wt-clean" "$START"
-silent "and denies nothing" "$tabbed" "$ASK"
+silent "and denies nothing" "$tmp/wt-clean" "$ASK"
+silent "nor does the unsupported path itself" "$tabbed" "$ASK"
 # A name that ends in a line break loses it in a command substitution, and
 # the folder then named is the sibling without it.
 trail="$tmp/trail"$'\n'
@@ -555,21 +578,20 @@ absence "$tmp/arch"
 today="$(date +%Y-%m-%d)"
 is "the ended file's name carries the date" "$(where "$tmp/arch" ended_file)" "$tmp/arch/.local/away-mode-ended-$today.md"
 is "so does the return list's archive name" "$(where "$tmp/arch" return_archive)" "$tmp/arch/.local/away-mode-return-$today.md"
-is "no ended file yet: none is named" "$(where "$tmp/arch" ended_last)" ""
+is "no ended file yet: none is named" "$(where "$tmp/arch" ended)" ""
 : > "$tmp/arch/.local/away-mode-ended-$today.md"
-is "the ended file an off left behind is named" "$(where "$tmp/arch" ended_last)" "$tmp/arch/.local/away-mode-ended-$today.md"
-# One that git tracks is no evidence of an off, and of two that count the
-# newer one is named.
+is "the ended file an off left behind is named" "$(where "$tmp/arch" ended)" "$tmp/arch/.local/away-mode-ended-$today.md"
+# One that git tracks is no evidence of an off, and each one that counts is
+# named: which of them ends this absence is for the reader of their status.
 repo "$tmp/ended" || exit 1
 mkdir -p "$tmp/ended/.local"
 printf 'Status: ENDED 2099-01-01 00:00. Not in force.\n' > "$tmp/ended/.local/away-mode-ended-2099-01-01.md"
 git -C "$tmp/ended" add -f .local/away-mode-ended-2099-01-01.md
-is "an ended file git tracks is not named" "$(where "$tmp/ended" ended_last)" ""
+is "an ended file git tracks is not named" "$(where "$tmp/ended" ended)" ""
 : > "$tmp/ended/.local/away-mode-ended-2026-01-01.md"
 : > "$tmp/ended/.local/away-mode-ended-2026-02-01.md"
-touch -t 202601010000 "$tmp/ended/.local/away-mode-ended-2026-02-01.md"
-touch -t 202602010000 "$tmp/ended/.local/away-mode-ended-2026-01-01.md"
-is "of two that count, the one changed last" "$(where "$tmp/ended" ended_last)" "$tmp/ended/.local/away-mode-ended-2026-01-01.md"
+is "every one that counts is named" "$(where "$tmp/ended" ended)" "$tmp/ended/.local/away-mode-ended-2026-01-01.md
+$tmp/ended/.local/away-mode-ended-2026-02-01.md"
 got="$(where "$tmp/arch" ended_file)"
 case "$got" in
   "$tmp/arch/.local/away-mode-ended-$today-"[0-9][0-9][0-9][0-9][0-9][0-9].md) pass "a name that a file has is passed over" ;;
