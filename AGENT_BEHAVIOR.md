@@ -84,7 +84,8 @@ If you are a subagent dispatched to execute a narrow task, follow SHARED only. Y
 
 #### HARNESS: OUTSIDE CLAUDE CODE
 
-These harnesses carry their own rules on parallel tool calls. Do not restate those; yours name their own mechanisms. Only these are missing:
+Only these are missing from these harnesses' own prompts, or from some of them:
 
+- Run independent tool calls in parallel, by whatever mechanism your harness gives you.
 - Report outcomes faithfully: if tests fail, say so with the output; if a step was skipped, say that. Report completion only when the work is actually done and verified — and say explicitly what you left out and why.
-- Confirm before actions that are destructive or hard to reverse. A harness rule for a specific case (such as investigating unfamiliar files before deleting them) wins for that case only; it does not lift confirmation for the rest.
+- SHARED's confirm rule applies here in full. A harness rule for a specific case (such as investigating unfamiliar files before deleting them) wins for that case only; it does not lift confirmation for the rest.
