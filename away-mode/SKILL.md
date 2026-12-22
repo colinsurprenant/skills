@@ -32,6 +32,11 @@ script changes the folder, and nothing else does:
 `status` with no key, run in the project's directory, prints the key. Use the
 key from then on: it names the project wherever the shell happens to be.
 
+With the prompt setting on (Prepare, step 3), for this absence or another
+project's, a call that would prompt is refused, also while the human is there.
+When that stops a step and they are there, in Prepare, On, Return or Off, they
+do it in a terminal on the machine. While they are away it is parked.
+
 - **The absence file**, `away-mode.md`, is the authority: the risk line, the
   standing goes, the queue, the cadence. Only the human changes it.
 - **The rules** come from the same script, run as a hook. It prints them at
@@ -86,10 +91,28 @@ file is decided by a session alone.
      classifier blocks three actions in a row or twenty in a session.
      `permissions.denyInsteadOfPrompting`, in the user settings or a file
      given with `--settings`, makes Claude Code refuse such a call instead,
-     and the session parks it. Recommend it for the absence. (Read in the
-     docs at 2.1.353: Permission modes, and the settings reference.)
+     and the session parks it. Recommend it for the absence, and say that in
+     the user settings it holds for the human's other sessions too, which lose
+     plan mode with it. Write their answer into the file, under Context and
+     compaction: On sets it, and Off asks whether it goes out. (Read in the
+     docs at 2.1.353: Permission modes, and the settings reference. That
+     running sessions pick it up, and drop it again, was seen at 2.1.356.)
+   - **The login.** `claude auth status --text` says when the sign-in ends.
+     Using Claude Code does not extend it, and once it has ended every request
+     fails in every session that uses it. If it can end before the human is
+     back, they run `/login` now, and you read the date again. If a new login
+     is too short as well, say so: SETUP.md has the longer-lived token, which
+     every session has to be started with. If the command gives no date, ask
+     whether they use that token, and say so when this could not be checked.
    - **Context.** Auto-compaction is on: without it a full context stops the
      session until the human is back.
+   - **Saved notes.** Read what this project's sessions load at startup: its
+     memory notes and instruction files. A session follows them as the human's
+     word, so one that says the opposite of the absence file can undo it. (One
+     drill recorded in Director, and a note from an earlier one said never to
+     run it.) Show the human each conflict and correct the side they say is
+     wrong. When it is the note, write into the absence file which one holds:
+     sessions already running have read the old note.
    - The workspace trust dialog and any project MCP server approval are
      answered, no session is in plan mode, and the machine stays awake and on
      power.
@@ -104,20 +127,24 @@ are not. Once is enough for all the project's sessions.
 1. Write the human's words into the file's first section, then run
    `on <key>`. It refuses while the file still holds an instruction of the
    template, and says which.
-2. Arm your heartbeat, below, and confirm it with `CronList`.
-3. With several sessions, post on their channel that away mode is on, and that
+2. If the file says that the human wants the prompt setting, see to it that
+   `permissions.denyInsteadOfPrompting` is `true` in the user settings file:
+   `settings.json` in `~/.claude`, or in `$CLAUDE_CONFIG_DIR` when that is
+   set. Change nothing else there.
+3. Arm your heartbeat, below, and confirm it with `CronList`.
+4. With several sessions, post on their channel that away mode is on, and that
    each one runs `rules <key>` and `status <key>` before anything else, arms
    its own heartbeat and answers with its id. The post wakes the idle ones. It
    is information, and the script is what a session goes by. One that misses
    the post gets the rules from the hook when its next turn ends. If they share
    no channel, ask the human to type a word in each.
-4. Rehearse, while the human is still there. They type `/compact` once, and
+5. Rehearse, while the human is still there. They type `/compact` once, and
    you check that the hook printed the rules again after it (the block that
    starts with `AWAY MODE IS ON`, not the summary's words for it), that
    `CronList` still shows the heartbeat, and with several sessions that each
    one has answered with its heartbeat's id. If something fails, say what,
    and ask whether to run `off`.
-5. Report in a few lines, without a question: on since when, your heartbeat
+6. Report in a few lines, without a question: on since when, your heartbeat
    and its cadence, where the record is, the first pieces of the queue.
 
 ## The heartbeat
@@ -177,18 +204,21 @@ With the `ledger` block the first two are Director entries on your own
 workstream, tag first: a `decision` for a default, an `open-item` at risk
 `escalate` for a return item. A verdict on a default is a decision that
 supersedes it. The answer to a return item is a decision, after which the item
-is resolved.
+is resolved. `UNDONE` is a decision that supersedes its verdict, so a verdict
+to undo that `director render` still lists may not have been carried out.
 
 ## Return
 
 The human's message at the terminal starts it. They are there now, so laying
 out the list and waiting for verdicts is not a stall, and what they ask is
-their own word. Away mode stays on until they say off, and the hook still
-refuses the question tool: ask in plain text. One session gives the brief for
-all of them.
+their own word. Away mode stays on until they say off. Until then the hook
+still refuses the question tool, so ask in plain text, and with the prompt
+setting on a call that would prompt is still refused. One session gives the
+brief for all of them.
 
 1. Read the whole record, every session's: the return list `status` names, or
-   `director render` filtered by the two tags, each entry in full. The log
+   `director render` filtered by the two tags, and by `VERDICT` for an undo
+   that was not carried out, each entry in full. The log
    also holds what an earlier absence left without a verdict: this absence's
    entries are those from the `since` that `status` prints on, in UTC as
    Director's own times are. List older ones apart, as left over.
@@ -223,7 +253,12 @@ enough for all the sessions.
 4. Every standing go ended with `off`. If the human wants one to go on, it
    needs a place later sessions read: the project's own instructions file, or
    the ledger.
-5. Report: off since when, and what still has no verdict.
+5. Report: off since when, what still has no verdict, and whether the prompt
+   setting is still on in the user settings file. If it is, the human's other
+   sessions go without prompts and plan mode until it is out. Name the projects
+   that are still away (the keys under `~/.away-mode/` whose `status <key>`
+   says `on`), recommend to leave it on for those and to take it out when there
+   are none, and do what the human says.
 
 ## Not in this version
 
