@@ -387,11 +387,12 @@ The parts:
 
 - **The project's folder**, `~/.away-mode/<key>/`, holds the whole state and
   sits outside the project. Away mode is on for the project while the folder
-  has a `current/` in it, with the absence file: the risk line, the standing
+  has a `current/` in it with the absence file: the risk line, the standing
   goes, the queue and the cadence for one absence. All the sessions of a
   project share it. The worktrees of one repository are one project, and two
   clones of it are two. Outside git the project is the directory the session
-  started in.
+  started in. A session stays with the project it started in, also when its
+  shell moves to another one.
 - **The script**, `hooks/away-mode.sh`, is the only thing that changes that
   folder (`status`, `rules`, `prepare`, `on`, `off`, `note`). The same script is the
   hook: it gives each session the rules while away mode is on, and prints
@@ -486,6 +487,10 @@ file inside a checkout can arrive with a clone, a pull or a checkout, and git
 replaces an ignored file without asking when a branch tracks one of the same
 name. Nothing in a repository is read here, so nothing in one can turn away
 mode on, change an absence or end it.
+
+That holds for files. A project's own Claude Code settings can set variables
+and run hooks of their own once I trust the folder, and no script can guard
+against that.
 
 The script trusts whatever can write in `~/.away-mode`, as it trusts me. If
 the folder is deleted during an absence, the sessions read that as off and stop

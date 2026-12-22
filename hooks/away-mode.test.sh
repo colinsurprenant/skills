@@ -3,8 +3,8 @@
 # crafted input for each of its four events. Every case runs the script; none
 # reads its code.
 #
-# The state folder is a throwaway one too (AWAY_MODE_DIR), so an absence in
-# force on this machine is neither seen nor touched.
+# HOME is a throwaway one too, so an absence in force on this machine is
+# neither seen nor touched.
 #
 # Run against another build to compare behaviour. The build needs the skill's
 # folder beside it, as in the clone (../away-mode from the hook's folder):
@@ -24,7 +24,9 @@ tmp="$(mktemp -d "${TMPDIR:-/tmp}/away-mode-test-XXXXXX")" || exit 1
 tmp="$(CDPATH='' cd -P -- "$tmp" && pwd -P)"
 trap 'rm -rf "$tmp"' EXIT
 unset CLAUDE_PROJECT_DIR
-export AWAY_MODE_DIR="$tmp/state"
+mkdir "$tmp/home"
+export HOME="$tmp/home"
+STATE="$HOME/.away-mode"
 # Neither the caller's git variables nor its git configuration reach the
 # throwaway projects. A case that needs one sets it on its own call.
 for v in $(compgen -e); do
@@ -69,7 +71,7 @@ repo() { # repo <dir>: a git project with one commit
     git -C "$1" -c user.name=test -c user.email=test@example.invalid -c commit.gpgsign=false \
       commit -q --allow-empty -m init
 }
-fill() { printf '# Away mode: absence file\n\nBlocks: %s\n\n## Standing goes\n\nA go.\n' "${2:-none}" > "$AWAY_MODE_DIR/$1/ready/away-mode.md"; }
+fill() { printf '# Away mode: absence file\n\nBlocks: %s\n\n## Standing goes\n\nA go.\n' "${2:-none}" > "$STATE/$1/ready/away-mode.md"; }
 # away <project dir> [Blocks value]: prepares, fills and turns on. Sets K.
 away() { aw "$1" prepare; K="$(val key)"; fill "$K" "${2:-none}"; aw "$1" on "$K"; }
 
@@ -82,14 +84,14 @@ silent "Stop, no heartbeat" "$tmp/p" "$(STOP s1 "")"
 aw "$tmp/p" status
 is "status: off" "$(val state)" off
 is "status names the project" "$(val project)" "$tmp/p"
-is "looking makes no state folder" "$([ -e "$AWAY_MODE_DIR" ] && echo made)" ""
+is "looking makes no state folder" "$([ -e "$STATE" ] && echo made)" ""
 
 echo "=== prepare ==="
 aw "$tmp/p" prepare
 K="$(val key)"; R="$(val ready)"
 is "the file to fill is there" "$([ -s "$R" ] && echo yes)" yes
 is "outside the project" "$(git -C "$tmp/p" status --porcelain)$(ls -A "$tmp/p")" ".git"
-is "nobody else can read it" "$(ls -ld "$AWAY_MODE_DIR/$K" | cut -c1-10)" "drwx------"
+is "nobody else can read it" "$(ls -ld "$STATE/$K" | cut -c1-10)" "drwx------"
 silent "a file being prepared switches nothing on" "$tmp/p" "$(START s1)"
 echo "- my own line" >> "$R"
 aw "$tmp/p" prepare
@@ -100,6 +102,10 @@ has "and says where the first one is" "instructions of the template, starting wi
 aw "$tmp/p" status
 is "it is still off" "$(val state)" off
 is "and named as ready" "$(val ready)" "$R"
+sed -i.bak 's/these named branches only/this one branch only/' "$R"
+grep -F 'this one branch only' "$R" > "$R.one"; mv "$R.one" "$R"; rm "$R.bak"
+aw "$tmp/p" on "$K"
+is "nor does one with half an instruction worked in" "$rc $(grep -c '\[list\]' "$R")" "1 1"
 printf '# Away\n\nBlocks: none\n\n- [ ] a box, a [link](x) and [notes]\n' > "$R"
 aw "$tmp/p" on "$K"
 is "brackets of the human's own are no obstacle" "$rc" 0
@@ -107,22 +113,22 @@ is "brackets of the human's own are no obstacle" "$rc" 0
 echo "=== on ==="
 aw "$tmp/p" status "$K"
 is "status: on" "$(val state)" on
-is "the absence file's path" "$(val file)" "$AWAY_MODE_DIR/$K/current/away-mode.md"
-is "the return list's path" "$(val return_list)" "$AWAY_MODE_DIR/$K/current/return-list.md"
+is "the absence file's path" "$(val file)" "$STATE/$K/current/away-mode.md"
+is "the return list's path" "$(val return_list)" "$STATE/$K/current/return-list.md"
 has "and the absence file itself" "a [link](x)"
-out="$(cat "$AWAY_MODE_DIR/$K/current/return-list.md")"
+out="$(cat "$STATE/$K/current/return-list.md")"
 has "the return list starts with the time it went on" "] ON"
 aw "$tmp/p" on "$K"
 is "on a second time is refused" "$rc" 1
 aw "$tmp/p" prepare
 is "and so is preparing another absence meanwhile" "$rc" 1
-mkdir "$AWAY_MODE_DIR/$K/ready"; printf 'Blocks: none\n' > "$AWAY_MODE_DIR/$K/ready/away-mode.md"
+mkdir "$STATE/$K/ready"; printf 'Blocks: none\n' > "$STATE/$K/ready/away-mode.md"
 aw "$tmp/p" on "$K"
-is "a second prepared absence stays out of the one in force" "$rc $(ls "$AWAY_MODE_DIR/$K/current" | grep -c ready)" "1 0"
-rm -r "$AWAY_MODE_DIR/$K/ready"
+is "a second prepared absence stays out of the one in force" "$rc $(ls "$STATE/$K/current" | grep -c ready)" "1 0"
+rm -r "$STATE/$K/ready"
 aw / status "$K"
 is "a key answers from any directory" "$(val state)" on
-mkdir -p "$AWAY_MODE_DIR/empty-1/current"
+mkdir -p "$STATE/empty-1/current"
 aw / status empty-1
 is "a folder with no absence file in it is off" "$(val state)" off
 aw / status no-such-project-1
@@ -157,6 +163,15 @@ away "$odd"
 case "$K" in ''|-*|*[!A-Za-z0-9_-]*) flunk "a hostile name still gives a plain key" "($K)" ;; *) pass "a hostile name still gives a plain key" ;; esac
 aw / status "$K"
 is "that works as one" "$(val state)" on
+echo /somewhere/else > "$STATE/$K/project"
+silent "a folder that says it is another project's is not this one's" "$odd" "$(START s1)"
+aw "$odd" prepare
+is "nor is anything prepared in it" "$rc" 1
+printf '%s\n' "$odd" > "$STATE/$K/project"
+C="$(key "$tmp/clone/p")"
+mkdir -p "$tmp/elsewhere/$C/current/joined"; printf 'Blocks: none\n' > "$tmp/elsewhere/$C/current/away-mode.md"
+out="$(printf '%s' "$(START s1)" | AWAY_MODE_DIR="$tmp/elsewhere" CLAUDE_PROJECT_DIR="$tmp/clone/p" "$H")"
+is "no variable moves the state folder" "$out" ""
 run "$odd" "$ASK"
 is "and in the hook" "$(json '.hookSpecificOutput.permissionDecision')" deny
 # A file the repository brings, under any name, switches nothing on.
@@ -170,7 +185,7 @@ for source in startup resume clear compact fork; do
   run "$tmp/p" "$(ev SessionStart s1 ",\"source\":\"$source\"")"
   has "source $source" "AWAY MODE IS ON"
 done
-has "the absence file's path" "Absence file: $AWAY_MODE_DIR/$K/current/away-mode.md"
+has "the absence file's path" "Absence file: $STATE/$K/current/away-mode.md"
 has "how to ask" "~/.claude/hooks/away-mode.sh status $K"
 has "where the record is and how to write it" "return-list.md, written with: ~/.claude/hooks/away-mode.sh note $K"
 has "rule 1" "1. Never stop on a choice."
@@ -179,12 +194,12 @@ has "what binds a sub-agent" "bound by rules 1, 3 and 4"
 lacks "no block that was not declared" 'Block `'
 lacks "and nothing went wrong" "away-mode hook:"
 run "$tmp/p-wt" "$(START s2)"
-has "in a worktree as well" "Absence file: $AWAY_MODE_DIR/$K/current/away-mode.md"
+has "in a worktree as well" "Absence file: $STATE/$K/current/away-mode.md"
 out="$(printf '%s' "$(START s1)" | (cd "$tmp/p" && "$H"))"
 has "with no CLAUDE_PROJECT_DIR, the hook's own directory" "AWAY MODE IS ON"
 
 echo "=== declared blocks ==="
-B="$AWAY_MODE_DIR/$K/current/away-mode.md"
+B="$STATE/$K/current/away-mode.md"
 blocks() { printf 'Blocks: %s\n' "$1" > "$B"; run "$tmp/p" "$(START s1)"; }
 blocks "line, channel, ledger"
 has "line" 'Block `line`'
@@ -224,9 +239,13 @@ silent "and that ends there" "$tmp/p" "$(STOP late2 "" true)"
 silent "a session that started with the rules is not told again" "$tmp/p" "$(STOP s1 "$BEAT")"
 run "$tmp/p-wt" "$(STOP late3 "$BEAT")"
 is "a session in a worktree joins the same way" "$(json '.decision')" block
-is "each one leaves its mark in the absence" "$(ls "$AWAY_MODE_DIR/$K/current/joined" | tr '\n' ' ')" "late late2 late3 s1 s2 "
+is "each one leaves its mark in the absence" "$(ls "$STATE/$K/current/joined" | tr '\n' ' ')" "late late2 late3 s1 s2 "
+mv "$STATE/$K/current/joined" "$tmp/marks"
+silent "with nowhere to leave a mark nothing is said" "$tmp/p" "$(STOP late5 "")"
+is "and no folder is made for it" "$([ -e "$STATE/$K/current/joined" ] && echo made)" ""
+mv "$tmp/marks" "$STATE/$K/current/joined"
 run "$tmp/p" "$(STOP '../../x' "")"
-is "a session id of another form makes no file" "$(find "$AWAY_MODE_DIR" "$tmp/p" -name x | wc -l | tr -d ' ')" 0
+is "a session id of another form makes no file" "$(find "$STATE" "$tmp/p" -name x | wc -l | tr -d ' ')" 0
 
 echo "=== a turn end with no heartbeat is held once ==="
 run "$tmp/p" "$(STOP s1 "")"
@@ -266,20 +285,23 @@ silent "nothing" "$tmp/p" ""
 
 echo "=== note ==="
 note() { out="$(printf '%s' "$2" | "$H" note "$1" 2>&1)"; rc=$?; }
-L="$AWAY_MODE_DIR/$K/current/return-list.md"
+L="$STATE/$K/current/return-list.md"
 note "$K" "AWAY DEFAULT (hub): took \$5 and \`x\`, it's \"fine\". Undo: none."
 is "an entry is added" "$rc" 0
 name="$(printf '%s' "$out" | sed 's/^added \[\(.*\)\] to .*$/\1/')"
 is "under the name it printed, word for word" "$(grep -c -F "[$name] AWAY DEFAULT (hub): took \$5 and \`x\`, it's \"fine\". Undo: none." "$L")" 1
 note "$K" ""
 is "an empty entry is refused" "$rc" 1
-long="$(head -c 40000 /dev/zero | tr '\0' 'z')"
+long="$(head -c 29000 /dev/zero | tr '\0' 'z')"
 for round in 1 2 3 4; do
   for i in 1 2 3 4 5 6 7 8 9 10 11 12; do printf 'FOR THE RETURN (s%s): %s' "$i" "$long" | "$H" note "$K" >/dev/null 2>&1 & done
   wait
 done
-is "twelve sessions writing at once, four times: all entries whole" "$(sed -n 's/^\[[^]]*\] FOR THE RETURN (s[0-9]*): \(z*\)$/\1/p' "$L" | awk 'length($0) == 40000' | wc -l | tr -d ' ')" 48
-is "and nothing else is left in the folder" "$(ls "$AWAY_MODE_DIR/$K/current" | tr '\n' ' ')" "away-mode.md joined return-list.md "
+is "twelve sessions writing at once, four times: all entries whole" "$(sed -n 's/^\[[^]]*\] FOR THE RETURN (s[0-9]*): \(z*\)$/\1/p' "$L" | awk 'length($0) == 29000' | wc -l | tr -d ' ')" 48
+is "each under a name of its own" "$(grep -o '^\[[^]]*#[0-9]*\]' "$L" | sort | uniq -d | wc -l | tr -d ' ')" 0
+note "$K" "$long$long"
+is "an entry too long to go in whole is refused" "$rc" 1
+is "and nothing else is left in the folder" "$(ls "$STATE/$K/current" | tr '\n' ' ')" "away-mode.md joined return-list.md "
 
 echo "=== off ==="
 aw / off "$K"
@@ -295,24 +317,34 @@ aw / rules "$K"
 is "there are no rules to ask for" "$out" "away mode is off for this project"
 silent "for the question tool too" "$tmp/p" "$ASK"
 aw / off "$K"
-is "off a second time does no harm" "$rc $(ls -d "$AWAY_MODE_DIR/$K"/ended-* | wc -l | tr -d ' ')" "0 1"
+is "off a second time does no harm" "$rc $(ls -d "$STATE/$K"/ended-* | wc -l | tr -d ' ')" "0 1"
 note "$K" "VERDICT on $name: keep."
 is "a verdict after the off goes to that absence" "$(grep -c '\] VERDICT on' "$E/return-list.md")" 1
 away "$tmp/p"
 is "another absence starts with a list of its own" "$(grep -c -E 'AWAY DEFAULT|VERDICT' "$L")" 0
-is "and with no session joined" "$(ls "$AWAY_MODE_DIR/$K/current/joined" 2>/dev/null | wc -l | tr -d ' ')" 0
+is "and with no session joined" "$(ls "$STATE/$K/current/joined" 2>/dev/null | wc -l | tr -d ' ')" 0
 note "$K" "AWAY DEFAULT: second."
 is "entries go to the one in force" "$(grep -c second "$L") $(grep -c second "$E/return-list.md")" "1 0"
 aw / note no-absence-1
 is "no absence at all: no entry" "$rc" 1
 
-# Several sessions told at once: one absence, one end.
-aw / off "$K"; aw "$tmp/p" prepare; fill "$K"
-for i in 1 2 3 4 5 6; do "$H" on "$K" >/dev/null 2>&1 </dev/null & done; wait
-is "six at once: it is on, once" "$("$H" status "$K" </dev/null | head -1) $(grep -c '\] ON$' "$L" | awk '{print ($1 >= 1)}')" "state"$'\t'"on 1"
-n="$(ls -d "$AWAY_MODE_DIR/$K"/ended-* | wc -l | tr -d ' ')"
+# Several sessions told at once: one absence, one end. Eight rounds, since
+# this is about what falls between two steps.
+got=""
+for round in 1 2 3 4 5 6 7 8; do
+  aw / off "$K"; aw "$tmp/p" prepare; fill "$K"
+  for i in 1 2 3 4 5 6; do "$H" on "$K" >/dev/null 2>&1 </dev/null & done; wait
+  got="$got$("$H" status "$K" </dev/null | head -1 | cut -f2)$(grep -c '\] ON$' "$L")$(ls "$STATE/$K" | grep -c ready)$(ls "$STATE/$K/current" | grep -c ready) "
+done
+is "six at once: it is on, once" "$got" "on100 on100 on100 on100 on100 on100 on100 on100 "
+# Entries that are being written while an off renames the folder.
+for i in 1 2 3 4 5 6 7 8 9 10 11 12; do printf 'AWAY DEFAULT (s%s): %s' "$i" "$long" | "$H" note "$K" >/dev/null 2>&1 & done
+"$H" off "$K" >/dev/null 2>&1 </dev/null; wait
+is "an off among twelve entries: none is lost" "$(cat "$STATE/$K"/ended-*/return-list.md | grep -c 'AWAY DEFAULT (s') $(ls "$STATE/$K"/ended-*/ | grep -c '^part')" "12 0"
+away "$tmp/p"
+n="$(ls -d "$STATE/$K"/ended-* | wc -l | tr -d ' ')"
 for i in 1 2 3 4 5 6; do "$H" off "$K" >/dev/null 2>&1 </dev/null & done; wait
-is "six at once: it is off, once" "$("$H" status "$K" </dev/null | head -1) $(( $(ls -d "$AWAY_MODE_DIR/$K"/ended-* | wc -l) - n ))" "state"$'\t'"off 1"
+is "six at once: it is off, once" "$("$H" status "$K" </dev/null | head -1) $(( $(ls -d "$STATE/$K"/ended-* | wc -l) - n ))" "state"$'\t'"off 1"
 
 echo "=== something is missing ==="
 away "$tmp/p"
@@ -327,14 +359,14 @@ out="$(printf '%s' "$(START s9)" | CLAUDE_PROJECT_DIR="$tmp/p" "$tmp/alone/hooks
 has "without its rules it says so" "away-mode hook: the rules were not found"
 for f in core subagent; do printf 'x\n' > "$tmp/alone/away-mode/rules/$f.md"; done
 : > "$tmp/alone/away-mode/rules/line.md"
-printf 'Blocks: line\n' > "$AWAY_MODE_DIR/$K/current/away-mode.md"
+printf 'Blocks: line\n' > "$STATE/$K/current/away-mode.md"
 out="$(printf '%s' "$(START s9)" | CLAUDE_PROJECT_DIR="$tmp/p" "$tmp/alone/hooks/away-mode.sh" 2>/dev/null)"
 has "and so it does for a declared block" 'the rules file of the `line` block is missing'
 out="$(cd "$tmp/plain" && "$tmp/alone/hooks/away-mode.sh" prepare 2>&1 </dev/null)"
 has "without the template there is no preparing" "the template was not found"
 mkdir -p "$tmp/home/hooks"
 ln -s "$H" "$tmp/home/hooks/away-mode.sh"
-printf 'Blocks: none\n' > "$AWAY_MODE_DIR/$K/current/away-mode.md"
+printf 'Blocks: none\n' > "$STATE/$K/current/away-mode.md"
 out="$(printf '%s' "$(START s9)" | CLAUDE_PROJECT_DIR="$tmp/p" "$tmp/home/hooks/away-mode.sh")"
 has "reached through a link, as bin/install leaves it" "1. Never stop on a choice."
 

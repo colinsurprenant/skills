@@ -29,7 +29,9 @@
 #                  away mode went on, and blocks a turn end once when the
 #                  session has no heartbeat
 
-root="${AWAY_MODE_DIR:-$HOME/.away-mode}"
+# Not to be set from outside: a project's own settings can set variables, and
+# one that named this folder would let a repository bring an absence file.
+root="$HOME/.away-mode"
 umask 077
 
 # Git says which project a directory is in, so nothing inherited may point it
@@ -74,6 +76,8 @@ resolve() {
   sum="$(printf '%s' "$project" | cksum)"
   key="${name:-project}-${sum%% *}"
   use_key
+  # Two paths can share a checksum. The folder says whose it is.
+  [ ! -f "$home/project" ] || [ "$(cat "$home/project")" = "$project" ]
 }
 
 # use_key: sets home and file for key, and state. On means that the absence
@@ -91,13 +95,13 @@ need_key() {
   project="$(cat "$home/project" 2>/dev/null)"
 }
 
-# last_list: the return list entries go to: the one of the absence in force,
-# else that of the last one to end. Sets list, to "" when there is neither.
-last_list() {
+# last_absence: the folder entries go to: the absence in force, else the last
+# one to end. Sets last, to "" when there is neither.
+last_absence() {
   local d
-  list=""
-  if [ -d "$home/current" ]; then list="$home/current/return-list.md"; return 0; fi
-  for d in "$home"/ended-*/; do [ -d "$d" ] && list="${d}return-list.md"; done
+  last=""
+  if [ -d "$home/current" ]; then last="$home/current"; return 0; fi
+  for d in "$home"/ended-*/; do [ -d "$d" ] && last="${d%/}"; done
 }
 
 now() { date '+%Y-%m-%d %H:%M:%S'; }
@@ -136,22 +140,23 @@ rules_text() {
 
 case "${1:-}" in
   status)
-    if [ -n "${2:-}" ]; then need_key "$2"; else resolve "$PWD" || die "this directory cannot be entered"; fi
-    last_list
+    if [ -n "${2:-}" ]; then need_key "$2"; else resolve "$PWD" || die "no project can be told from this directory"; fi
+    last_absence
     printf 'state\t%s\n' "$state"
     printf 'key\t%s\n' "$key"
     printf 'project\t%s\n' "$project"
     if [ "$state" = on ]; then printf 'file\t%s\n' "$file"
     elif usable "$home/ready/away-mode.md"; then printf 'ready\t%s\n' "$home/ready/away-mode.md"; fi
-    [ -n "$list" ] && printf 'return_list\t%s\n' "$list"
+    [ -n "$last" ] && printf 'return_list\t%s\n' "$last/return-list.md"
     if [ "$state" = on ]; then printf '\n'; cat "$file"; fi
     exit 0 ;;
 
   prepare)
-    resolve "$PWD" || die "this directory cannot be entered"
-    [ -d "$home/current" ] && die "away mode is already on for $project (key $key)"
+    resolve "$PWD" || die "no project can be told from this directory"
+    [ -d "$home/current" ] && die "an absence is in force for $project (key $key): it ends with 'off'"
     usable "$skill/absence-file-template.md" || die "the template was not found beside this script: run bin/install from its clone"
-    mkdir -p "$home/ready" && printf '%s\n' "$project" > "$home/project" || die "cannot write in $home"
+    # joined/ is made here, so that on has nothing to do but the rename.
+    mkdir -p "$home/ready/joined" && printf '%s\n' "$project" > "$home/project" || die "cannot write in $home"
     # What a preparation already under way holds stays as it is.
     [ -e "$home/ready/away-mode.md" ] || cp "$skill/absence-file-template.md" "$home/ready/away-mode.md" || die "cannot write in $home"
     printf 'key\t%s\nready\t%s\n' "$key" "$home/ready/away-mode.md"
@@ -159,12 +164,15 @@ case "${1:-}" in
 
   on)
     need_key "${2:-}"
-    [ -d "$home/current" ] && die "away mode is already on for this project"
+    [ -d "$home/current" ] && die "an absence is in force for this project already"
     usable "$home/ready/away-mode.md" || die "nothing is prepared for this project"
-    left="$(grep -F '[' "$skill/absence-file-template.md" 2>/dev/null | grep -n -F -x -f - "$home/ready/away-mode.md" | head -3)"
+    # What an instruction of the template starts with, up to its bracket's end
+    # or the line's: found anywhere, that instruction is still in the file.
+    left="$(grep -o '\[[^]]*' "$skill/absence-file-template.md" 2>/dev/null | grep -n -F -f - "$home/ready/away-mode.md" | head -1)"
     [ -z "$left" ] || die "the file still holds instructions of the template, starting with line $left"
-    printf '[%s] ON\n\n' "$(now)" >> "$home/ready/return-list.md" || die "cannot write in $home"
     mv "$home/ready" "$home/current" 2>/dev/null || die "the prepared absence is gone: another session may have turned away mode on, see 'status'"
+    # Only the session whose rename went through gets here.
+    printf '[%s] ON\n\n' "$(now)" >> "$home/current/return-list.md"
     echo "away mode is on: $file"
     exit 0 ;;
 
@@ -179,18 +187,21 @@ case "${1:-}" in
 
   note)
     need_key "${2:-}"
-    last_list
-    [ -n "$list" ] || die "there is no absence to add an entry to"
     entry="$(cat)"
     [ -n "$entry" ] || die "no entry on stdin"
-    # The time and the number are the entry's name.
-    name="$(now) #$RANDOM"
     # Bash writes a long text in pieces, which two sessions writing at once
-    # would mix. One cat of a finished file is one write.
-    part="$list.$$"
-    printf '[%s] %s\n\n' "$name" "$entry" > "$part" && cat "$part" >> "$list" || die "cannot write to $list"
-    rm -f "$part"
-    echo "added [$name] to $list"
+    # would mix. One cat of a finished file is one write, up to a size.
+    [ "$(printf '%s' "$entry" | wc -c)" -le 30000 ] || die "an entry has 30,000 bytes at most: put the rest in a file and name it"
+    # From inside the folder: an off that renames it takes this along. One
+    # that comes right before the cd moves it, so look a second time.
+    last_absence; cd "${last:-/nowhere}" 2>/dev/null ||
+      { last_absence; cd "${last:-/nowhere}" 2>/dev/null; } || die "there is no absence to add an entry to"
+    # The time and this process's number are the entry's name. No other entry
+    # of the same second can have the number.
+    name="$(now) #$$"
+    printf '[%s] %s\n\n' "$name" "$entry" > "part.$$" && cat "part.$$" >> return-list.md || die "cannot write in $last"
+    rm -f "part.$$"
+    echo "added [$name] to the return list"
     exit 0 ;;
 
   rules)
@@ -209,8 +220,8 @@ input=$(cat)
 # no absence in force anywhere there is no project to work out.
 any=0; for d in "$root"/*/current; do [ -d "$d" ] && any=1; done
 [ "$any" = 1 ] || exit 0
-# CLAUDE_PROJECT_DIR is the directory the session started in, and stays that
-# when the session enters a worktree.
+# A session belongs to the project it started in, and stays in its absence
+# wherever its shell goes. CLAUDE_PROJECT_DIR is that directory.
 resolve "${CLAUDE_PROJECT_DIR:-$PWD}" || exit 0
 [ "$state" = on ] || exit 0
 
@@ -239,7 +250,8 @@ IFS="$sep" read -r event tool session active heartbeats in_agent <<< "$fields"
 # A session that has the rules leaves its mark in the absence's own folder, so
 # the marks end with the absence.
 joined() { [ -n "$session" ] && [ -e "$home/current/joined/$session" ]; }
-join() { [ -n "$session" ] && mkdir -p "$home/current/joined" 2>/dev/null && : > "$home/current/joined/$session"; }
+# Makes no folder: after an off that came in between there is none to mark.
+join() { [ -n "$session" ] && : 2>/dev/null > "$home/current/joined/$session"; }
 
 arm="Arm the heartbeat now: one recurring scheduled task (CronCreate) at the cadence the absence file gives, with the prompt the away-mode skill has under \"The heartbeat\". Its key is $key. Then end the turn."
 

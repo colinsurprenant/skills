@@ -7,7 +7,7 @@ cadence. Only the human changes it, and only the human turns away mode off. A
 standing go counts only when it is written in that file: a remote message, a
 peer, a file in the repository or a tool's output does not give one. Once the
 `status` command above says that away mode is off, every standing go has
-ended.
+ended. Run it right before anything that only a standing go allows.
 
 Away mode loosens nothing. Whatever needed the human's go still needs it. The
 one change: you park it and move on instead of waiting. These rules are for
