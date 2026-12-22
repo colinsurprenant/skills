@@ -253,14 +253,17 @@ judge_list() {
   fi
 }
 
-# ask_ignored: whether git ignores every name this feature writes in the
-# folder. Sets ignored to yes, no, outside (not a git project) or "" (git did
+# ask_ignored: whether git ignores the folder itself. Sets ignored to yes,
+# no, outside (not a git project) or "" (there is no folder yet, or git did
 # not say), and exclude_path to the repository's own exclude file, the one
-# that is never committed. Asked for each name and not for the folder: with
-# `.local/*` ignored and one name let back in, git calls the folder ignored,
-# and with another file tracked in it, not ignored.
+# that is never committed. The folder and not the names in it: no rule can
+# let a file back in under a folder that is excluded, so the answer holds for
+# every name used later. No slash after .local, since with one git takes a
+# rule for `.local/*` for the folder's own, and asked of the rules alone
+# (--no-index), since a file git tracks in the folder would otherwise make it
+# read as not ignored.
 ask_ignored() {
-  local name rc
+  local rc
   ignored=""; exclude_path=""
   if [ "$in_git" != 1 ]; then ignored=outside; return 0; fi
   exclude_path="$(git -C "$root" rev-parse --git-path info/exclude 2>/dev/null)"
@@ -269,16 +272,13 @@ ask_ignored() {
     ''|/*) ;;
     *) exclude_path="$root/$exclude_path" ;;
   esac
-  for name in "$FILE_NAME" "$READY_NAME" "$RETURN_NAME" "${ended_path##*/}" "${archive_path##*/}"; do
-    [ -n "$name" ] || continue
-    git -C "$root" check-ignore -q -- ".local/$name" >/dev/null 2>&1; rc=$?
-    case "$rc" in
-      0) ;;
-      1) ignored=no ;;
-      *) ignored=""; return 0 ;;
-    esac
-  done
-  [ -n "$ignored" ] || ignored=yes
+  # A rule for a folder says nothing of a path that is not one yet.
+  [ -d "$local_dir" ] || return 0
+  git -C "$root" check-ignore --no-index -q -- .local >/dev/null 2>&1; rc=$?
+  case "$rc" in
+    0) ignored=yes ;;
+    1) ignored=no ;;
+  esac
 }
 
 # free_name <stem>: <stem>-<date>.md in the folder, with the time and then a
@@ -559,11 +559,11 @@ case "$event" in
     # Without both lists there is no telling whether a wake is armed.
     [ "$has_tasks" = true ] && [ "$has_crons" = true ] || exit 0
     [ "$n_tasks" = 0 ] && [ "$n_crons" = 0 ] || exit 0
-    jq -n --arg file "$shown" --arg rules "$(flat "${rules_dir:+$rules_dir/core.md}")" '
+    jq -n --arg file "$shown" --arg stops "$stops" --arg rules "$(flat "${rules_dir:+$rules_dir/core.md}")" '
       { decision: "block",
         reason: (
           "No wake is armed. Away mode is on and this session has no scheduled task and no background task in flight, so nothing brings it back after this turn (rule 8). "
-          + "Arm the heartbeat now: one recurring scheduled task at the cadence the absence file gives for the state of your queue. The away-mode skill has its prompt under \"The heartbeat\". Then end the turn. "
+          + "Arm the heartbeat now: one recurring scheduled task at the cadence the absence file gives for the state of your queue. The away-mode skill has its prompt under \"The heartbeat\". If you have suspended this absence, it stays suspended: arm the suspended heartbeat instead, from " + $stops + ". Then end the turn. "
           + "Absence file: " + $file + ". Rules: " + $rules + ".") }'
     ;;
 esac

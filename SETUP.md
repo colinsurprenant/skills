@@ -404,7 +404,8 @@ The parts:
 events a settings file registers it under, and the feature needs all four.
 Put them in `~/.claude/settings.json`, so that every project has them:
 inside the `hooks` object, beside `PreCompact` if you have it, with your
-home directory spelled out and the path in quotes of its own. A project's own
+home directory spelled out and the path in single quotes of its own, with a
+single quote inside it written as `'\\''`. A project's own
 `.claude/settings.json` takes the same entries for that project alone.
 
     "SessionStart": [
@@ -412,7 +413,7 @@ home directory spelled out and the path in quotes of its own. A project's own
         "hooks": [
           {
             "type": "command",
-            "command": "\"/Users/you/.claude/hooks/away-mode.sh\""
+            "command": "'/Users/you/.claude/hooks/away-mode.sh'"
           }
         ]
       }
@@ -422,7 +423,7 @@ home directory spelled out and the path in quotes of its own. A project's own
         "hooks": [
           {
             "type": "command",
-            "command": "\"/Users/you/.claude/hooks/away-mode.sh\""
+            "command": "'/Users/you/.claude/hooks/away-mode.sh'"
           }
         ]
       }
@@ -433,7 +434,7 @@ home directory spelled out and the path in quotes of its own. A project's own
         "hooks": [
           {
             "type": "command",
-            "command": "\"/Users/you/.claude/hooks/away-mode.sh\""
+            "command": "'/Users/you/.claude/hooks/away-mode.sh'"
           }
         ]
       }
@@ -443,7 +444,7 @@ home directory spelled out and the path in quotes of its own. A project's own
         "hooks": [
           {
             "type": "command",
-            "command": "\"/Users/you/.claude/hooks/away-mode.sh\""
+            "command": "'/Users/you/.claude/hooks/away-mode.sh'"
           }
         ]
       }
@@ -503,7 +504,7 @@ says so and only watches for the off.
 
 The skill's prepare step adds `.local/` to the `info/exclude` file of the
 project's git directory when the hook says that git does not already ignore
-what away mode writes there.
+the folder.
 
 ### Permission prompts
 

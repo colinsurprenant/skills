@@ -220,6 +220,7 @@ run "$tmp/on" "$STOP_BARE"
 is "nothing armed: blocked" "$(json '.decision')" block
 out="$(json '.reason')"
 has "the reason says so" "No wake is armed"
+has "and does not lift a suspension" "arm the suspended heartbeat instead"
 has "the reason carries the absence file's path" "$tmp/on/.local/away-mode.md"
 silent "the second stop goes through" "$tmp/on" "$(ev Stop ',"stop_hook_active":true,"background_tasks":[],"session_crons":[]')"
 silent "a scheduled task is a wake" "$tmp/on" "$(ev Stop ",\"stop_hook_active\":false,\"background_tasks\":[],\"session_crons\":[$CRON]")"
@@ -656,15 +657,15 @@ is "no directory given: the current one" "$(cd "$tmp/plain" && "$H" --where | aw
 # takes the line when it does not. Prepare acts on these two and asks git
 # nothing itself.
 repo "$tmp/ign" || exit 1
+is "no folder yet: nothing is said" "[$(where "$tmp/ign" ignored)]" "[]"
+absence "$tmp/ign"
 is "git does not ignore the folder" "$(where "$tmp/ign" ignored)" no
 is "the file for the line, as a whole path" "$(where "$tmp/ign" exclude_file)" "$tmp/ign/.git/info/exclude"
 git -C "$tmp/ign" worktree add -q "$tmp/ign-wt" -b ign-wt 2>/dev/null
 is "from a worktree: the same file" "$(where "$tmp/ign-wt" exclude_file)" "$tmp/ign/.git/info/exclude"
 mkdir -p "$tmp/ign/.git/info"
 printf '.local/\n' >> "$tmp/ign/.git/info/exclude"
-is "with the line there, before the folder is" "$(where "$tmp/ign" ignored)" yes
-absence "$tmp/ign"
-is "and once the folder is there" "$(where "$tmp/ign" ignored)" yes
+is "with the line there it does" "$(where "$tmp/ign" ignored)" yes
 is "from a worktree as well" "$(where "$tmp/ign-wt" ignored)" yes
 : > "$tmp/ign/.local/notes.md"
 git -C "$tmp/ign" add -f .local/notes.md
@@ -674,16 +675,22 @@ has "another repository named in the environment is not the one asked" "ignored"
 has "nor the one whose file is named" "exclude_file"$'\t'"$tmp/ign/.git/info/exclude"
 printf '!.local/\n' > "$tmp/ign/.gitignore"
 is "a rule of the project's own that outranks the line" "$(where "$tmp/ign" ignored)" no
-# Every name is asked about: one let back in is one a commit can pick up.
+# A rule for what is in the folder can let a name back in, which a commit
+# could then pick up. The folder's own rule cannot, whatever comes after it:
+# git itself is asked what it would add.
+adds() { git -C "$1" add -An . | grep -c '\.local/'; }
 repo "$tmp/ign-one" || exit 1
-printf '.local/*\n!.local/away-mode-return.md\n' > "$tmp/ign-one/.gitignore"
-is "one name let back in is not ignored" "$(where "$tmp/ign-one" ignored)" no
+absence "$tmp/ign-one"
+: > "$tmp/ign-one/.local/away-mode-ended-2026-01-01-101010.md"
+printf '.local/*\n!.local/away-mode-ended-*.md\n' > "$tmp/ign-one/.gitignore"
+is "a rule for what is in the folder is not one for the folder" "$(where "$tmp/ign-one" ignored)" no
+is "and git would add the name it lets back in" "$(adds "$tmp/ign-one")" 1
 mkdir -p "$tmp/ign-one/.git/info"
 printf '.local/\n' >> "$tmp/ign-one/.git/info/exclude"
-is "and the line for the whole folder covers it" "$(where "$tmp/ign-one" ignored)" yes
-printf '.local/*\n!.local/away-mode-ended-*.md\n' > "$tmp/ign-one/.gitignore"
-: > "$tmp/ign-one/.git/info/exclude"
-is "nor is the name an off renames to" "$(where "$tmp/ign-one" ignored)" no
+is "the line for the folder outweighs it" "$(where "$tmp/ign-one" ignored)" yes
+is "and git would add nothing there" "$(adds "$tmp/ign-one")" 0
+printf '.local/\n!.local/*.md\n' > "$tmp/ign-one/.gitignore"
+is "nor does a later rule let a name back in under it" "$(where "$tmp/ign-one" ignored) $(adds "$tmp/ign-one")" "yes 0"
 is "outside git there is nothing to ignore" "$(where "$tmp/plain" ignored)" outside
 is "and no file for a line" "$(where "$tmp/plain" exclude_file)" ""
 is "nothing is said of a folder with a problem" "$(where "$tmp/linkdir" ignored)$(where "$tmp/linkdir" exclude_file)" ""
@@ -696,6 +703,7 @@ is "git cannot say: neither yes nor no" "$(printf '%s\n' "$out" | awk -F'\t' '$1
 has "and the rest of the answer still comes" "rules"$'\t'"/"
 # A git directory kept elsewhere, under a name that cannot be printed whole.
 git init -q --separate-git-dir "$tmp/kept"$'\t'"apart" "$tmp/ign-apart"
+mkdir -p "$tmp/ign-apart/.local"
 is "an exclude file whose path cannot be printed whole is not named" "$(where "$tmp/ign-apart" ignored)[$(where "$tmp/ign-apart" exclude_file)]" "no[]"
 
 echo "=== the settings entries bin/doctor reports ==="
@@ -706,7 +714,7 @@ if command -v node >/dev/null 2>&1 && [ -r "$CP" ]; then
   mkdir -p "$tmp/cfg"
   fact() { CLAUDE_CONFIG_DIR="$tmp/cfg" node "$CP" --doctor | awk -F'\t' -v k="$1" '$1 == k { print $2 }'; }
   cfg() { printf '%s' "$1" > "$tmp/cfg/settings.json"; }
-  E='"hooks":[{"type":"command","command":"\"/Users/you/.claude/hooks/away-mode.sh\""}]'
+  E='"hooks":[{"type":"command","command":"'\''/Users/you/.claude/hooks/away-mode.sh'\''"}]'
   cfg "{\"hooks\":{\"SessionStart\":[{$E}],\"SubagentStart\":[{$E}],\"PreToolUse\":[{\"matcher\":\"AskUserQuestion|EnterPlanMode|ExitPlanMode\",$E}],\"Stop\":[{$E}]}}"
   is "the four entries as SETUP gives them" "$(fact away_hooks)" "SessionStart, SubagentStart, PreToolUse, Stop"
   is "nothing missing" "$(fact away_missing)$(fact away_gaps)" ""
