@@ -217,7 +217,7 @@ path to your clone:
 
     "statusLine": {
       "type": "command",
-      "command": "node \"/path/to/skills/trim/statusline.js\""
+      "command": "node '/path/to/skills/trim/statusline.js'"
     }
 
 The context bar reports raw tokens against the point where compaction fires
@@ -335,8 +335,8 @@ directory.
 
 The hook is the last piece. `bin/install` links it at
 `~/.claude/hooks/pre-compact.sh`, and this entry in `~/.claude/settings.json`
-turns it on, with your home directory spelled out and the path in quotes of
-its own:
+turns it on, with your home directory spelled out and the path in single quotes
+of its own:
 
     "hooks": {
       "PreCompact": [
@@ -344,7 +344,7 @@ its own:
           "hooks": [
             {
               "type": "command",
-              "command": "\"/Users/you/.claude/hooks/pre-compact.sh\""
+              "command": "'/Users/you/.claude/hooks/pre-compact.sh'"
             }
           ]
         }
@@ -521,8 +521,16 @@ to refuse. In `auto` mode a turn then ends after twenty calls in a row that
 the classifier blocked or a safety check refused, and the heartbeat brings
 the session back. I read this in the docs for
 Claude Code 2.1.353 (Permission modes, "When auto mode falls back", and the
-settings reference). The skill's prepare step reports the setting and
-recommends it for the absence.
+settings reference).
+
+In the user settings file it holds for my other sessions too, so I want it only
+while I am away. The skill recommends it when it prepares an absence, sets it
+when away mode goes on, and at the off tells me that it is still on, which
+projects are still away, and asks whether it goes out. In one check on 2.1.356,
+sessions that were already running picked it up without a relaunch, and had
+their prompts and the plan tools back once it was out. The question tool
+stayed listed in a session that was already running, so there the `PreToolUse`
+entry is still what refuses it.
 
 An unattended session runs three commands of the script by itself. Allow them in
 `~/.claude/settings.json`, so that none can wait on a prompt. `on` and
@@ -534,6 +542,28 @@ An unattended session runs three commands of the script by itself. Allow them in
 
 With Claude Code's sandbox on, `~/.away-mode` also belongs in
 `sandbox.filesystem.allowWrite`.
+
+### The login
+
+A login has an end date, and using Claude Code does not move it. Once it has
+ended every request fails, so an absence that outlasts the login stops every
+session that uses it, and I would find out at the return.
+`claude auth status --text` gives the date, often as a range, and `/login`
+starts a new login. The skill compares the earliest date with my return when it
+prepares an absence. A login I made in December 2026 was good for about four
+weeks.
+
+For longer than that there is `claude setup-token`. It prints a token that
+lasts a year and changes nothing else: every session of the absence has to be
+started with the token in `CLAUDE_CODE_OAUTH_TOKEN`, and a `/login` in one of
+them puts that session back on a login. To check, run
+`claude auth status --text` in the shell the sessions are started from: the
+line with the end date is there for a login only. With the token there is no
+Remote Control, and no claude.ai connectors.
+
+All but the four weeks is from the Claude Code docs (Authentication). They do
+not say whether a session that is already running recovers after a new login,
+so I log in before I leave.
 
 ### Checking it
 

@@ -101,7 +101,9 @@ each keeps its own.]
 
 [The settings as read during the prepare step: auto-compaction on or off, the
 window, idle compaction, the handoff nudge if there is one, and the session's
-permission mode. Note anything that can stop an unattended session.]
+permission mode. The earliest date the login can end. Whether the human wants
+`permissions.denyInsteadOfPrompting` on for this absence. Note anything that
+can stop an unattended session.]
 
 ## The record
 
