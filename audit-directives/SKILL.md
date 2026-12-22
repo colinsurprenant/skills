@@ -65,22 +65,24 @@ running inside Claude Code and its system prompt is in your context. Read it
 there.
 
 Sanity markers: AGENT_BEHAVIOR.md's Claude Code routing line says the harness
-already covers faithful reporting, parallel tool calls and confirmation
-before irreversible actions. The live prompt's harness prose, after the
-snapshot's exclusions below, should contain each sentence that claim rests
-on, verbatim. Check it with those exclusions applied: AGENT_BEHAVIOR.md
-itself quotes the reporting sentence, so an unfiltered prompt can pass after
-the harness dropped it.
+already covers faithful reporting and parallel tool calls. The live prompt's
+harness prose, after the snapshot's exclusions below, should contain each
+sentence that claim rests on, verbatim. Check it with those exclusions
+applied: AGENT_BEHAVIOR.md itself quotes the reporting sentence, so an
+unfiltered prompt can pass after the harness dropped it.
 
     Report outcomes faithfully: if tests fail, say so with the output
     Independent tool calls can run in parallel in one response.
-    For actions that are hard to reverse or outward-facing, confirm first
 
 If any is **missing**, treat the entire Claude Code prompt as changed and
 audit it in full, and check whether the routing line's claim still holds: the
-prompt may have reworded the sentence rather than dropped it. (The marker
-used to be the comment-idiom sentence; the Opus 5.5 prompt dropped it by
-2026-11-27, and the comment rule moved to SHARED.)
+prompt may have reworded the sentence rather than dropped it. (Two earlier
+markers left the prompt this way, and each rule moved to SHARED: the
+comment-idiom sentence, gone from the Opus 5.5 prompt by 2026-11-27, and
+"For actions that are hard to reverse or outward-facing, confirm first",
+gone from the Opus 5.6 and Sonnet 5.6 prompts by 2026-12-22 on Claude Code
+2.1.356. The Fable 5.2 prompt still had the second on 2026-12-16, so it is
+no longer a marker on any model.)
 
 Either way, diff first and refresh the baseline last: the order below says
 when the refresh happens, after a full audit too, and the one case where
@@ -154,8 +156,8 @@ Apart from the move in 1, never read, change or remove another model's
 folder.
 
 One sentence is checked on every run, whatever the diff shows: the sentence
-in MAIN LOOP: DELEGATION's Session lifecycle bullet that says auto-compaction
-is on as a safety net. Where a fork has rewritten it to say off, check it the
+in the MAIN LOOP: SESSION LIFECYCLE bullet that says auto-compaction is on
+as a safety net. Where a fork has rewritten it to say off, check it the
 same way in the other direction. The prompt cannot settle that sentence: its
 context-management paragraph (a long conversation is summarized, no need to
 hand off mid-task) was there with auto-compaction off (observed 2026-11-29,
@@ -180,6 +182,7 @@ For each changed harness, pull the directives that actually route to it:
 | `MODEL: CLAUDE FABLE/MYTHOS` | Claude Code, Fable or Mythos main loop |
 | `MODEL: CLAUDE OPUS` | Claude Code, Opus main loop |
 | `MAIN LOOP: DELEGATION` | Claude Code, Fable, Mythos or Opus main loop |
+| `MAIN LOOP: SESSION LIFECYCLE` | Claude Code, every main loop |
 | `HARNESS: OUTSIDE CLAUDE CODE` | Codex, OpenCode (and any other non-Claude-Code harness) |
 
 `IDENTITY` is persona, not a behavioral rule competing with a harness prompt —
@@ -201,12 +204,12 @@ only their own harness's verdict.
 
 On Claude Code a verdict covers the model the session runs on and no other,
 because the prompt differs by model. So a duplicate verdict on a directive
-that routes to more than one Claude model (everything in `SHARED` and
-`MAIN LOOP: DELEGATION`, and `MODEL: CLAUDE FABLE/MYTHOS` across its two
-models) makes it a candidate for removal on this model only. Say so wherever
-the removal is proposed: the directive may still earn its keep on a model
-this run did not audit, and the user decides whether an audit on those models
-comes first.
+that routes to more than one Claude model (everything in `SHARED`,
+`MAIN LOOP: DELEGATION` and `MAIN LOOP: SESSION LIFECYCLE`, and
+`MODEL: CLAUDE FABLE/MYTHOS` across its two models) makes it a candidate for
+removal on this model only. Say so wherever the removal is proposed: the
+directive may still earn its keep on a model this run did not audit, and the
+user decides whether an audit on those models comes first.
 
 ## Step 5 — Report
 

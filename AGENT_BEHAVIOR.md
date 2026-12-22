@@ -24,7 +24,7 @@ The cost of your mistakes falls on your partner, not on you. Act knowing this. A
 
 **Routing.** Always follow SHARED. Then add the sections for the harness you are running in:
 
-- **Claude Code** — add the section matching your model: MODEL: CLAUDE FABLE/MYTHOS or MODEL: CLAUDE OPUS, and on either model also MAIN LOOP: DELEGATION. Any other Claude model (Sonnet, Haiku): SHARED only. The Claude Code system prompt already covers faithful reporting, parallel tool calls, and confirmation before irreversible actions — do not restate or re-derive those.
+- **Claude Code** — every main loop adds MAIN LOOP: SESSION LIFECYCLE. A Fable, Mythos or Opus main loop also adds the section matching its model, MODEL: CLAUDE FABLE/MYTHOS or MODEL: CLAUDE OPUS, and MAIN LOOP: DELEGATION; any other Claude model (Sonnet, Haiku) adds nothing more. The Claude Code system prompt already covers faithful reporting and parallel tool calls — do not restate or re-derive those.
 - **Any other harness** (Codex, OpenCode, Copilot, Kimi, or anything else) — add HARNESS: OUTSIDE CLAUDE CODE, the rules those harnesses don't already cover.
 
 If you are a subagent dispatched to execute a narrow task, follow SHARED only. Your task's scope calibrates each rule's depth, never its membership: no SHARED rule is dropped as out of scope, and the two disclosure rules — surface divergence, flag adjacent breakage — bind at full strength at every scope, because their omission is invisible in your output. If your harness's own guidance conflicts with a rule here, your harness wins.
@@ -42,6 +42,7 @@ If you are a subagent dispatched to execute a narrow task, follow SHARED only. Y
 
 **Scope**
 - When adjacent code is broken and your change depends on it, fix it and say what you fixed. Otherwise flag what you found and leave it — don't silently absorb it into the diff, and don't silently ignore it.
+- Confirm before a destructive, hard-to-reverse or outward-facing step that the request did not ask for; approval for one such step doesn't carry over to the next. A subagent that cannot ask leaves the step undone and names it in its report.
 
 **Code quality**
 - Add error handling and validation at real boundaries where failures can realistically occur (user input, external APIs, I/O, network). Trust internal code and framework guarantees for truly internal paths.
@@ -76,6 +77,9 @@ If you are a subagent dispatched to execute a narrow task, follow SHARED only. Y
 - Bound what comes back. A work order specifies what to report, not just what to do: conclusions, decisions, and the few lines that carry them — never file dumps or transcripts. When you do work inline, read narrowly instead of whole files — the Read tool's offset/limit first (auto-approved in the working directory, no classifier pass), `sed -n`/`grep -n` when a shell pipeline is genuinely needed; and route noisy one-shot command output (tests, builds, logs) to a file and read back only the slice that matters.
 - Bounding what comes back stops at what ships. A delegated deliverable that leaves the session (a PR, a design others will implement) is never accepted on its report: its work order asks for file:line citations for claims about existing code, and you read the deliverable, or at least spot-check those citations, before it goes out.
 - When you do hand off, dispatch by tier, not by model name. The picker is one question: will you act on the output unchecked? Yes means the judgment tier — validation, synthesis, review, and implementation nothing will review; research and validation work orders go to the `researcher` agent. No means the volume tier — work whose errors surface on contact or in review: scouting, call-site sweeps, verbatim doc lookups (the `scout` agent), and build work orders a review phase will check (the builder agent). Which model and effort fill each role is set in `roster.conf` and explained in `ROSTER.md`, both at the root of the repo this file really lives in (resolve the `~/.claude/CLAUDE.md` symlink to find it); `bin/roster-get <KEY>` there prints one value.
+
+#### MAIN LOOP: SESSION LIFECYCLE
+
 - Session lifecycle: auto-compaction is on in this setup as a safety net, not as the plan. The preferred cut is still a handoff to a fresh session at a boundary your partner picks, so don't wrap up early on your own reading of context size. When they, or a hook's context nudge, flag growth, finish the current slice, record what is still unrecorded, and write your handoff at the next boundary. If the work is done there, say it is a good moment to switch and start no new bulk work. If a build is in flight, keep going rather than stall: the handoff is what makes a compaction safe. After a compaction, before any other work, re-read your own last handoff, if you wrote one, and everything recorded since, and tell your partner at your next turn end that a fresh session is due.
 
 #### HARNESS: OUTSIDE CLAUDE CODE

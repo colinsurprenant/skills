@@ -80,16 +80,19 @@ PROG = "measure-session"
 
 # USD per million tokens: (uncached input, cache read, 5-minute cache write,
 # 1-hour cache write, output). List prices from
-# https://platform.claude.com/docs/en/about-claude/pricing, checked 2026-09-30.
+# https://platform.claude.com/docs/en/about-claude/pricing, checked 2026-12-22.
 RATES = {
+    "claude-fable-5-2": (8.0, 0.20, 10.00, 16.0, 40.0),
     "claude-fable-5-1": (10.0, 0.25, 12.50, 20.0, 50.0),
     # Fable 5 is a separate, older model: its cache read is the standard 0.1x.
     "claude-fable-5": (10.0, 1.00, 12.50, 20.0, 50.0),
     "claude-opus-4-7": (5.0, 0.50, 6.25, 10.0, 25.0),
     "claude-opus-5": (5.0, 0.50, 6.25, 10.0, 25.0),
     "claude-opus-5-5": (4.0, 0.20, 5.00, 8.0, 20.0),
+    "claude-opus-5-6": (4.0, 0.20, 5.00, 8.0, 20.0),
     "claude-sonnet-5": (2.0, 0.20, 2.50, 4.0, 10.0),
-    "claude-sonnet-5-5": (2.0, 0.20, 2.50, 4.0, 10.0),
+    "claude-sonnet-5-5": (2.0, 0.10, 2.50, 4.0, 10.0),
+    "claude-sonnet-5-6": (2.0, 0.10, 2.50, 4.0, 10.0),
     "claude-haiku-4-5": (1.0, 0.10, 1.25, 2.0, 5.0),
 }
 
@@ -1068,6 +1071,15 @@ def selftest():
         and near(usd("claude-fable-5", {"cache_read_input_tokens": mtok}), 1.0),
         "fable-5-1 row": near(usd("claude-fable-5-1",
                                   {"cache_read_input_tokens": mtok}), 0.25),
+        "fable-5-2 row": rate_for("claude-fable-5-2") ==
+        (8.0, 0.20, 10.00, 16.0, 40.0),
+        "opus-5-6 row": rate_for("claude-opus-5-6[1m]") ==
+        (4.0, 0.20, 5.00, 8.0, 20.0),
+        "sonnet-5-6 row": rate_for("claude-sonnet-5-6") ==
+        (2.0, 0.10, 2.50, 4.0, 10.0),
+        # 0.05x the input price, not the standard 0.1x Sonnet 5 has.
+        "sonnet-5-5 cache read": near(usd("claude-sonnet-5-5",
+                                          {"cache_read_input_tokens": mtok}), 0.10),
         "dated haiku": rate_for("claude-haiku-4-5-20251001") ==
         RATES["claude-haiku-4-5"],
         "dated haiku 1m": rate_for("claude-haiku-4-5-20251001[1m]") ==
