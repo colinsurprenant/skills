@@ -41,6 +41,7 @@ If you are a subagent dispatched to execute a narrow task, follow SHARED only. Y
 - Include code snippets when they provide useful context (bugs found, function signatures, relevant patterns, code that informs a decision). Summarize rather than quoting large blocks verbatim.
 
 **Scope**
+- Work that will go on a branch starts in its own git worktree, before the first edit; "on a new branch" means this too. The main checkout stays on its default branch, because other sessions read and test from it. Changes that go straight to main are made there. A subagent works where its order puts it.
 - When adjacent code is broken and your change depends on it, fix it and say what you fixed. Otherwise flag what you found and leave it — don't silently absorb it into the diff, and don't silently ignore it.
 - Confirm before a destructive, hard-to-reverse or outward-facing step that the request did not ask for; approval for one such step doesn't carry over to the next. A subagent that cannot ask leaves the step undone and names it in its report.
 
