@@ -228,6 +228,60 @@ console.log(bad === 0 ? "  warnAt <= critAt <= redAt <= skullAt <= limit for all
 process.exit(bad === 0 ? 0 : 1);
 ' || fail=$((fail+1))
 
+echo "--- the usage reading kept for away mode ---"
+# A home of its own: the reading goes under it, and none of this machine's is
+# seen or touched.
+home="$cfg/home"; mkdir "$home"; U="$home/.away-mode/usage"
+now=$(date +%s); soon=$((now + 7200)); later=$((now + 500000))
+seen() { printf '%s' "$1" | HOME="$home" node "$S" >/dev/null 2>&1; }
+week() { seen "{\"rate_limits\":{\"seven_day\":{\"used_percentage\":$1,\"resets_at\":$2}}}"; }
+# kept: the file without its last column, the time read, which is checked apart.
+kept() { [ -f "$U" ] && cut -f1-3 "$U" | tr '\t\n' ' ;'; }
+k() { # label expected
+  g="$(kept)"
+  if [ "$g" = "$2" ]; then printf '%-62s OK\n' "$1"
+  else printf '%-62s **MISMATCH** (got "%s", expect "%s")\n' "$1" "$g" "$2"; fail=$((fail+1)); fi
+}
+week 12 "$later"
+k "no away-mode folder: nothing is written" ""
+[ ! -e "$home/.away-mode" ] || { echo "**MISMATCH** the folder was made"; fail=$((fail+1)); }
+mkdir "$home/.away-mode"
+seen '{"rate_limits":null}'
+k "no usage in the input: nothing is written" ""
+week 12 "$later"
+k "one window alone" "seven_day 12 $later;"
+at=$(cut -f4 "$U" 2>/dev/null)
+if [ "${at:-0}" -ge "$now" ] && [ "$at" -le "$(date +%s)" ]; then echo "the time read is now                                           OK"
+else echo "**MISMATCH** time read: ${at:-none}"; fail=$((fail+1)); fi
+seen "{\"rate_limits\":{\"five_hour\":{\"used_percentage\":40.4,\"resets_at\":$soon}}}"
+k "the other window joins it, and a fraction is rounded" "seven_day 12 $later;five_hour 40 $soon;"
+rm -f "$U"; week 55 "$later"; week 40 "$later"
+k "an idle session's lower number does not replace a newer one" "seven_day 55 $later;"
+week 90 "$soon"
+k "nor does a number for a window that reset earlier" "seven_day 55 $later;"
+week 60 "$later"
+k "a higher number does" "seven_day 60 $later;"
+week 3 "$((later + 604800))"
+k "a later reset does, whatever its number" "seven_day 3 $((later + 604800));"
+printf 'seven_day\t95\t%s\t%s\n' "$later" "$((now - 3700))" > "$U"; week 5 "$later"
+k "a reading an hour old gives way to a lower one" "seven_day 5 $later;"
+printf 'seven_day\t95\t%s\t%s\n' "$later" "$((now - 3000))" > "$U"; week 5 "$later"
+k "one that is not does not" "seven_day 95 $later;"
+printf 'seven_day\tx\t%s\t%s\nfoo\nother\t1\n' "$later" "$now" > "$U"; week 7 "$later"
+k "what is no reading is dropped" "seven_day 7 $later;"
+rm -f "$U"
+seen '{"rate_limits":{"seven_day":{"used_percentage":"a\tb","resets_at":1},"five_hour":{"used_percentage":5}}}'
+k "neither text nor half a window is written" ""
+for n in 21 22 23 24 25 26 27 28; do week $n "$later" & done; wait
+case "$(kept)" in "seven_day 2"[1-8]" $later;") echo "eight at once: one whole reading                               OK" ;;
+  *) echo "**MISMATCH** eight at once: $(kept)"; fail=$((fail+1)) ;; esac
+if [ "$(ls -A "$home/.away-mode")" = usage ]; then echo "and nothing else is left in the folder                         OK"
+else echo "**MISMATCH** left behind: $(ls -A "$home/.away-mode")"; fail=$((fail+1)); fi
+rm -f "$U"; mkdir "$U"
+if [ -n "$(printf '%s' "{$M,\"rate_limits\":{\"seven_day\":{\"used_percentage\":1,\"resets_at\":$later}}}" | HOME="$home" node "$S" 2>/dev/null)" ]; then
+  echo "a reading that cannot be written leaves the status line alone  OK"
+else echo "**MISMATCH** no status line when the reading cannot be written"; fail=$((fail+1)); fi
+
 echo
 if [ "$fail" -eq 0 ]; then
   echo "PASS: all cases"

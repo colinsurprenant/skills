@@ -94,8 +94,11 @@ each keeps its own.]
   a week at the slowest, since a scheduled task expires after 30 days].
 - [Anything that should wake the session sooner: a background watcher, a
   date.]
-- [The budget rule, if usage is limited: no agent and no review that the
-  queued work does not need.]
+- [The usage ceiling, for each window the `usage` lines of `status` show, for
+  example: 80% of seven_day. It counts everything the account uses, the
+  human's own sessions too. Over it the queue waits for the reset (rule 10):
+  the heartbeat keeps its cadence when that is less than a day away, and
+  goes to the low-power one when it is not. "None" if the human wants none.]
 
 ## Context and compaction
 

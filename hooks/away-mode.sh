@@ -10,9 +10,13 @@
 # halfway, and every session of the project sees the same answer. A repository
 # cannot bring an absence file with it, since nothing in one is ever read.
 #
+# Beside the projects, ~/.away-mode/usage holds the account's last usage
+# reading. trim/statusline.js writes it, and `status` prints it.
+#
 # Commands, for the away-mode skill and bin/doctor:
 #
-#   away-mode.sh status [key]   on or off; when on, the absence file as well
+#   away-mode.sh status [key]   on or off, and the usage reading; when on, the
+#                               absence file as well
 #   away-mode.sh rules <key>    the rules, as the hook gives them
 #   away-mode.sh prepare        make ready/ for the project of this directory
 #   away-mode.sh on <key>       ready/ becomes current/
@@ -115,6 +119,32 @@ last_absence() {
 # the ended folders, which sort.
 now() { date '+%Y-%m-%d %H:%M:%S'; }
 
+# span <seconds>: the length of a time, in its largest unit that says enough.
+span() {
+  if [ "$1" -lt 7200 ]; then echo "$(($1 / 60)) min"
+  elif [ "$1" -lt 172800 ]; then echo "$(($1 / 3600)) h"
+  else echo "$(($1 / 86400)) days"; fi
+}
+
+# usage_lines: the last usage reading, one line per rate-limit window. The
+# numbers are the account's, and as old as the last response any session got.
+usage_lines() {
+  local name used resets at t any=""
+  t="$(date +%s)"
+  while IFS=$'\t' read -r name used resets at; do
+    case "$name" in five_hour|seven_day) ;; *) continue ;; esac
+    # Ten digits is a time until the year 2286, and what bash can count with.
+    [[ "$used" =~ ^[0-9]{1,3}$ && "$resets" =~ ^[1-9][0-9]{9}$ && "$at" =~ ^[1-9][0-9]{9}$ ]] || continue
+    any=1
+    if [ "$resets" -le "$t" ]; then
+      printf 'usage\t%s: reset %s ago, not read since\n' "$name" "$(span $((t - resets)))"
+    else
+      printf 'usage\t%s: %s%% used, resets in %s, read %s ago\n' "$name" "$used" "$(span $((resets - t)))" "$(span $((t > at ? t - at : 0)))"
+    fi
+  done 2>/dev/null < "$root/usage"
+  [ -n "$any" ] || printf 'usage\tnot known\n'
+}
+
 # rules_text: what a session is given, whole: where things are, the core rules
 # and the optional blocks the absence file names on its Blocks line.
 rules_text() {
@@ -165,6 +195,7 @@ case "${1:-}" in
       printf 'since\t%s\n' "$(sed -n 's/^\[.*\] ON \(.*Z\)$/\1/p' "$last/return-list.md" 2>/dev/null | tail -1)"
       printf 'return_list\t%s\n' "$last/return-list.md"
     fi
+    usage_lines
     if [ "$state" = on ]; then printf '\n%s\n' "$body"; fi
     exit 0 ;;
 
