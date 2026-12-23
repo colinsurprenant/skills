@@ -12,44 +12,36 @@ const { readUserSettings, compactPoint, nudgeTokens } = require('./compact-point
 // rate-limit window, tab-separated: name, percent used, reset time, time read
 // (both in epoch seconds). Only for a machine that uses away mode, which is
 // one that has its folder.
-function keepUsage(limits) {
+//
+// Every session writes the one file and the last to write wins, so a session
+// writes only after a response of its own. A redraw can come at any time, with
+// the numbers of a response that is long past. What tells them apart is the
+// time spent on the API: it rises with a response and not with a redraw, and
+// the session's bridge file holds what it was. Without that file one redraw
+// can pass for a response, until the next response of any session.
+function keepUsage(data, bridgePath) {
   const dir = path.join(os.homedir(), '.away-mode');
-  if (!limits || !fs.existsSync(dir)) return;
-  const file = path.join(dir, 'usage');
-  const kept = new Map();
-  try {
-    for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
-      const [name, used, resets, read] = line.split('\t');
-      if (read && [used, resets, read].every(n => /^\d+$/.test(n))) {
-        kept.set(name, [Number(used), Number(resets), Number(read)]);
-      }
-    }
-  } catch (e) {
-    // No reading yet.
-  }
-  const now = Math.floor(Date.now() / 1000);
-  let changed = false;
+  const spent = data.cost?.total_api_duration_ms;
+  if (!data.rate_limits || !fs.existsSync(dir)) return;
+  let before;
+  try { before = JSON.parse(fs.readFileSync(bridgePath, 'utf8')).api_ms; } catch (e) { /* the first time */ }
+  if (spent === before) return;
+  const lines = [];
   for (const name of ['five_hour', 'seven_day']) {
     // Either window can be absent.
-    const used = Math.round(limits[name]?.used_percentage ?? NaN);
-    const resets = Math.round(limits[name]?.resets_at ?? NaN);
-    if (!(used >= 0 && resets > 0)) continue;
-    // Every session writes here, and an idle one redraws with the numbers of
-    // its own last response. Usage only rises until the window resets, so the
-    // older of two readings is the one with the earlier reset, or the lower.
-    // Not so after another login or a reset ahead of time: a reading that
-    // nothing has confirmed for an hour gives way to any.
-    const had = kept.get(name);
-    const older = had && (resets < had[1] || (resets === had[1] && used < had[0]));
-    if (older && now - had[2] < 3600) continue;
-    kept.set(name, [used, resets, now]);
-    changed = true;
+    const { used_percentage: used, resets_at: resets } = data.rate_limits[name] || {};
+    if (!Number.isFinite(used) || !Number.isFinite(resets)) continue;
+    lines.push([name, Math.round(used * 10) / 10, Math.round(resets), Math.floor(Date.now() / 1000)].join('\t') + '\n');
   }
-  if (!changed) return;
+  if (!lines.length) return;
   // By rename, so that a reader never sees half a file.
-  const part = `${file}.${process.pid}`;
-  fs.writeFileSync(part, [...kept].map(([name, v]) => [name, ...v].join('\t') + '\n').join(''), { mode: 0o600 });
-  fs.renameSync(part, file);
+  const part = path.join(dir, `usage.${process.pid}`);
+  try {
+    fs.writeFileSync(part, lines.join(''), { mode: 0o600 });
+    fs.renameSync(part, path.join(dir, 'usage'));
+  } finally {
+    fs.rmSync(part, { force: true });
+  }
 }
 
 // Read JSON from stdin
@@ -66,7 +58,6 @@ process.stdin.on('end', () => {
     const dir = data.workspace?.current_dir || process.cwd();
     const session = data.session_id || '';
     const remaining = data.context_window?.remaining_percentage;
-    try { keepUsage(data.rate_limits); } catch (e) { /* best-effort, as the bridge file below */ }
 
     const fmtK = (n) => {
       if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
@@ -117,6 +108,8 @@ process.stdin.on('end', () => {
       if (session) {
         try {
           const bridgePath = path.join(os.tmpdir(), `claude-ctx-${session}.json`);
+          // Before the bridge file is written: it is compared with what is there.
+          try { keepUsage(data, bridgePath); } catch (e) { /* best-effort too */ }
           const bridgeData = JSON.stringify({
             session_id: session,
             remaining_percentage: remaining,
@@ -129,6 +122,7 @@ process.stdin.on('end', () => {
             compact_point: cp.point,
             pct_override: cp.pct,
             context_window_full: data.context_window,
+            api_ms: data.cost?.total_api_duration_ms,
             timestamp: Math.floor(Date.now() / 1000)
           });
           fs.writeFileSync(bridgePath, bridgeData);

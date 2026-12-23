@@ -148,9 +148,9 @@ are not. Once is enough for all the project's sessions.
    starts with `AWAY MODE IS ON`, not the summary's words for it), that
    `CronList` still shows the heartbeat, and with several sessions that each
    one has answered with its heartbeat's id. If something fails, say what,
-   and ask whether to run `off`. The queue starts after this check, or at
-   your first heartbeat if the human left without it. The rules that the hook
-   gives you when your turn ends do not start it sooner.
+   and ask whether to run `off`. Start your queue after this check, or at
+   your first heartbeat when that comes sooner. The rules that the hook gives
+   you when your turn ends are no reason to start before either.
 6. Report in a few lines, without a question: on since when, your heartbeat
    and its cadence, where the record is, the first pieces of the queue.
 
@@ -175,7 +175,7 @@ knows your heartbeat by its first words, the key included:
 > what follows is the absence file as it stands now: work from it and not from
 > memory. (1) Read what is new in the record. If the file has a usage ceiling,
 > run `status` again for its `usage` lines, which this turn has refreshed: at
-> the ceiling, (2) and (3) start nothing. (2) Look at your background agents
+> or over it, (2) and (3) start nothing. (2) Look at your background agents
 > and tasks: review what finished and start its next step. (3) Move the queue:
 > if it holds work that waits on nobody, something is running on it when this
 > turn ends. (4) Has anything unparked one of your return items? (5) Record

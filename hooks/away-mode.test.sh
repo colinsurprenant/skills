@@ -491,8 +491,8 @@ mkdir "$tmp/meter"; rm -f "$U"; aw "$tmp/meter" status
 is "no reading: not known, and no error" "$(printf '%s\n' "$out" | cut -f1 | tr '\n' ' ')$(val usage)" "state key project usage not known"
 usage "seven_day\t12\t$((t + 500000))\t$((t - 250))\n"
 is "a window, its reset and the reading's age" "$(val usage)" "seven_day: 12% used, resets in 5 days, read 4 min ago"
-usage "five_hour\t80\t$((t + 7300))\t$((t - 7300))\nseven_day\t9\t$((t + 100000))\t$t\n"
-is "both windows, one line each" "$(val usage)" "five_hour: 80% used, resets in 2 h, read 2 h ago
+usage "five_hour\t80.4\t$((t + 7300))\t$((t - 7300))\nseven_day\t9\t$((t + 100000))\t$t\n"
+is "both windows, one line each" "$(val usage)" "five_hour: 80.4% used, resets in 2 h, read 2 h ago
 seven_day: 9% used, resets in 27 h, read 0 min ago"
 usage "seven_day\t97\t$((t - 600))\t$((t - 9000))\n"
 is "a window that has reset gives no number" "$(val usage)" "seven_day: reset 10 min ago, not read since"
@@ -510,7 +510,7 @@ run "$tmp/meter" "$(START s1)"
 is "the file is no absence: the hook stays silent" "$rc$out" 0
 if command -v node >/dev/null 2>&1 && [ -r "$dir/../trim/statusline.js" ]; then
   rm -f "$U"
-  printf '{"rate_limits":{"seven_day":{"used_percentage":33,"resets_at":%s}}}' "$((t + 500000))" | node "$dir/../trim/statusline.js" >/dev/null 2>&1
+  printf '{"session_id":"s1","context_window":{"remaining_percentage":50},"cost":{"total_api_duration_ms":9},"rate_limits":{"seven_day":{"used_percentage":33,"resets_at":%s}}}' "$((t + 500000))" | TMPDIR="$tmp" node "$dir/../trim/statusline.js" >/dev/null 2>&1
   aw "$tmp/meter" status
   is "what the status line writes, status reads" "$(val usage)" "seven_day: 33% used, resets in 5 days, read 0 min ago"
 else

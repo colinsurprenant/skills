@@ -127,14 +127,14 @@ span() {
 }
 
 # usage_lines: the last usage reading, one line per rate-limit window. The
-# numbers are the account's, and as old as the last response any session got.
+# numbers are the account's, as of the last response a session got.
 usage_lines() {
   local name used resets at t any=""
   t="$(date +%s)"
   while IFS=$'\t' read -r name used resets at; do
     case "$name" in five_hour|seven_day) ;; *) continue ;; esac
     # Ten digits is a time until the year 2286, and what bash can count with.
-    [[ "$used" =~ ^[0-9]{1,3}$ && "$resets" =~ ^[1-9][0-9]{9}$ && "$at" =~ ^[1-9][0-9]{9}$ ]] || continue
+    [[ "$used" =~ ^[0-9]{1,3}(\.[0-9])?$ && "$resets" =~ ^[1-9][0-9]{9}$ && "$at" =~ ^[1-9][0-9]{9}$ ]] || continue
     any=1
     if [ "$resets" -le "$t" ]; then
       printf 'usage\t%s: reset %s ago, not read since\n' "$name" "$(span $((t - resets)))"

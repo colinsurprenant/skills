@@ -96,8 +96,8 @@ each keeps its own.]
   date.]
 - [The usage ceiling, for each window the `usage` lines of `status` show, for
   example: 80% of seven_day. It counts everything the account uses, the
-  human's own sessions too. Over it the queue waits for the reset (rule 10):
-  the heartbeat keeps its cadence when that is less than a day away, and
+  human's own sessions too. At or over it the queue waits for the reset (rule
+  10): the heartbeat keeps its cadence when that is less than a day away, and
   goes to the low-power one when it is not. "None" if the human wants none.]
 
 ## Context and compaction

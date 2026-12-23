@@ -558,19 +558,19 @@ Claude Code gives a subscriber's status line the share used of each rate-limit
 window, and no hook's input carries it (docs, December 2026). So
 `trim/statusline.js` writes it to `~/.away-mode/usage`, once that folder
 exists, and `away-mode.sh status` prints it with its age. The absence file can
-name a ceiling, such as 80% of the seven-day window. At the ceiling the
+name a ceiling, such as 80% of the seven-day window. At or over it the
 sessions start nothing new until the window resets, so an absence cannot use
 up what I need when I am back.
 
-It needs `trim/statusline.js` as the status line; without it `status` says
-`not known` and a ceiling holds nothing. The numbers are the account's, so my
-own sessions count too, and each is as old as the last response an interactive
-session on this machine got. Sessions share the one file. An idle one can
-redraw with old numbers, so an earlier reset time, or a lower number for the
-same one, is taken only when nothing has confirmed the reading in the file for
-an hour. It is meant for one account per machine. Not every window is always
-there: on 2.1.356 my account showed the seven-day one alone. Codex and Kimi
-have limits of their own, which nothing here reads.
+It needs `trim/statusline.js` as the status line. Without it `status` says
+`not known`, or shows a last reading that gets older, and one more than an hour
+old holds nothing. The numbers are the account's, so my own sessions count
+too. All interactive sessions on the machine keep them in the one file, each
+after a response of its own and never on a mere redraw, so the reading is from
+the last response and the age is its age. It is meant for one account per
+machine. Not every window is always there: on 2.1.356 my account showed the
+seven-day one alone. Codex and Kimi have limits of their own, which nothing
+here reads.
 
 ### The login
 

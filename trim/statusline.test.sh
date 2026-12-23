@@ -231,56 +231,50 @@ process.exit(bad === 0 ? 0 : 1);
 echo "--- the usage reading kept for away mode ---"
 # A home of its own: the reading goes under it, and none of this machine's is
 # seen or touched.
-home="$cfg/home"; mkdir "$home"; U="$home/.away-mode/usage"
+home="$cfg/home"; mkdir "$home" "$cfg/tmp"; U="$home/.away-mode/usage"
 now=$(date +%s); soon=$((now + 7200)); later=$((now + 500000))
-seen() { printf '%s' "$1" | HOME="$home" node "$S" >/dev/null 2>&1; }
-week() { seen "{\"rate_limits\":{\"seven_day\":{\"used_percentage\":$1,\"resets_at\":$2}}}"; }
+# seen <session> <API time so far> <rate_limits>: one run of the status line.
+seen() {
+  printf '{"session_id":"%s","context_window":{"remaining_percentage":50},"cost":{"total_api_duration_ms":%s},"rate_limits":%s}' "$1" "$2" "$3" |
+    HOME="$home" TMPDIR="$cfg/tmp" node "$S" 2>/dev/null
+}
+w() { printf '{"used_percentage":%s,"resets_at":%s}' "$1" "$2"; }
+week() { seen "$1" "$2" "{\"seven_day\":$(w "$3" "$later")}" >/dev/null; }
 # kept: the file without its last column, the time read, which is checked apart.
 kept() { [ -f "$U" ] && cut -f1-3 "$U" | tr '\t\n' ' ;'; }
-k() { # label expected
-  g="$(kept)"
-  if [ "$g" = "$2" ]; then printf '%-62s OK\n' "$1"
-  else printf '%-62s **MISMATCH** (got "%s", expect "%s")\n' "$1" "$g" "$2"; fail=$((fail+1)); fi
+k() { # label got expected
+  if [ "$2" = "$3" ]; then printf '%-62s OK\n' "$1"
+  else printf '%-62s **MISMATCH** (got "%s", expect "%s")\n' "$1" "$2" "$3"; fail=$((fail+1)); fi
 }
-week 12 "$later"
-k "no away-mode folder: nothing is written" ""
-[ ! -e "$home/.away-mode" ] || { echo "**MISMATCH** the folder was made"; fail=$((fail+1)); }
+week a 100 12
+k "no away-mode folder: none is made" "$(ls -A "$home")" ""
 mkdir "$home/.away-mode"
-seen '{"rate_limits":null}'
-k "no usage in the input: nothing is written" ""
-week 12 "$later"
-k "one window alone" "seven_day 12 $later;"
+seen b 0 null >/dev/null; seen b 100 null >/dev/null
+k "no usage in the input: nothing is written" "$(kept)" ""
+week b 200 12
+k "a response: its number is kept" "$(kept)" "seven_day 12 $later;"
 at=$(cut -f4 "$U" 2>/dev/null)
-if [ "${at:-0}" -ge "$now" ] && [ "$at" -le "$(date +%s)" ]; then echo "the time read is now                                           OK"
-else echo "**MISMATCH** time read: ${at:-none}"; fail=$((fail+1)); fi
-seen "{\"rate_limits\":{\"five_hour\":{\"used_percentage\":40.4,\"resets_at\":$soon}}}"
-k "the other window joins it, and a fraction is rounded" "seven_day 12 $later;five_hour 40 $soon;"
-rm -f "$U"; week 55 "$later"; week 40 "$later"
-k "an idle session's lower number does not replace a newer one" "seven_day 55 $later;"
-week 90 "$soon"
-k "nor does a number for a window that reset earlier" "seven_day 55 $later;"
-week 60 "$later"
-k "a higher number does" "seven_day 60 $later;"
-week 3 "$((later + 604800))"
-k "a later reset does, whatever its number" "seven_day 3 $((later + 604800));"
-printf 'seven_day\t95\t%s\t%s\n' "$later" "$((now - 3700))" > "$U"; week 5 "$later"
-k "a reading an hour old gives way to a lower one" "seven_day 5 $later;"
-printf 'seven_day\t95\t%s\t%s\n' "$later" "$((now - 3000))" > "$U"; week 5 "$later"
-k "one that is not does not" "seven_day 95 $later;"
-printf 'seven_day\tx\t%s\t%s\nfoo\nother\t1\n' "$later" "$now" > "$U"; week 7 "$later"
-k "what is no reading is dropped" "seven_day 7 $later;"
-rm -f "$U"
-seen '{"rate_limits":{"seven_day":{"used_percentage":"a\tb","resets_at":1},"five_hour":{"used_percentage":5}}}'
-k "neither text nor half a window is written" ""
-for n in 21 22 23 24 25 26 27 28; do week $n "$later" & done; wait
-case "$(kept)" in "seven_day 2"[1-8]" $later;") echo "eight at once: one whole reading                               OK" ;;
-  *) echo "**MISMATCH** eight at once: $(kept)"; fail=$((fail+1)) ;; esac
-if [ "$(ls -A "$home/.away-mode")" = usage ]; then echo "and nothing else is left in the folder                         OK"
-else echo "**MISMATCH** left behind: $(ls -A "$home/.away-mode")"; fail=$((fail+1)); fi
+k "and the time is now" "$([ "${at:-0}" -ge "$now" ] && [ "$at" -le "$(date +%s)" ] && echo yes)" yes
+seen b 300 "{\"five_hour\":$(w 40.44 "$soon"),\"seven_day\":$(w 79.6 "$later")}" >/dev/null
+k "both windows, with one decimal" "$(kept)" "five_hour 40.4 $soon;seven_day 79.6 $later;"
+week c 500 90; week b 300 40
+k "an idle session's redraw does not replace a newer number" "$(kept)" "seven_day 90 $later;"
+printf 'seven_day\t90\t%s\t%s\n' "$later" "$((now - 9000))" > "$U"; week c 500 90
+k "nor does a redraw with the same number make it look new" "$(cut -f4 "$U")" "$((now - 9000))"
+week c 600 90
+k "a response with the same number does" "$([ "$(cut -f4 "$U")" -ge "$now" ] && echo yes)" yes
+week b 400 5
+k "a response with a lower number counts at once" "$(kept)" "seven_day 5 $later;"
+seen b 500 "{\"seven_day\":$(w 8 "$soon")}" >/dev/null
+k "and so does one with an earlier reset" "$(kept)" "seven_day 8 $soon;"
+seen b 600 '{"seven_day":{"used_percentage":"a\tb","resets_at":1},"five_hour":{"used_percentage":5}}' >/dev/null
+k "neither text nor half a window is written" "$(kept)" "seven_day 8 $soon;"
+for n in 1 2 3 4 5 6 7 8; do week "many$n" 100 "2$n" & done; wait
+k "eight at once: one whole reading" "$(kept | sed 's/ 2[1-8] / N /')" "seven_day N $later;"
 rm -f "$U"; mkdir "$U"
-if [ -n "$(printf '%s' "{$M,\"rate_limits\":{\"seven_day\":{\"used_percentage\":1,\"resets_at\":$later}}}" | HOME="$home" node "$S" 2>/dev/null)" ]; then
-  echo "a reading that cannot be written leaves the status line alone  OK"
-else echo "**MISMATCH** no status line when the reading cannot be written"; fail=$((fail+1)); fi
+k "one that cannot be written leaves the status line alone" "$(seen b 700 "{\"seven_day\":$(w 9 "$later")}" | grep -c Claude)" 1
+k "and the session's own bridge file is written all the same" "$(grep -o '"api_ms":[0-9]*' "$cfg/tmp/claude-ctx-b.json")" '"api_ms":700'
+k "and nothing beside the reading is left in the folder" "$(ls -A "$home/.away-mode" "$U" | tr '\n' ' ')" "$home/.away-mode: usage  $U: "
 
 echo
 if [ "$fail" -eq 0 ]; then
