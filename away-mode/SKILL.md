@@ -22,7 +22,7 @@ in it, away mode is on for every session of the project, worktrees included.
 A session belongs to the project it started in, wherever its shell goes. One
 script changes the folder, and nothing else does:
 
-    ~/.claude/hooks/away-mode.sh status [key]   # on or off; when on, the absence file too
+    ~/.claude/hooks/away-mode.sh status [key]   # on or off, usage, and the absence file when on
     ~/.claude/hooks/away-mode.sh rules <key>    # the rules, for a session that has not had them
     ~/.claude/hooks/away-mode.sh prepare        # from the project's directory
     ~/.claude/hooks/away-mode.sh on <key>
@@ -72,6 +72,11 @@ file is decided by a session alone.
    - **The queue** is sized against the length of the absence. For each
      piece, name where it parks. A queue that waits on the human's review
      empties on the first day, so ask what comes after it.
+   - **The usage ceiling.** `status` prints what the account has used of each
+     rate-limit window, with the age of the reading. Show it, ask how much the
+     absence may use, and say that the human's own sessions count in it. If
+     it says `not known` after a response in this session, the ceiling cannot
+     be watched: SETUP.md says what writes the reading.
    - **The sessions**, when there are several: which ones, each one's job and
      queue, and which of them gives the return brief.
    - **Blocks.** Propose `ledger` when the project records in Director (with
@@ -143,7 +148,9 @@ are not. Once is enough for all the project's sessions.
    starts with `AWAY MODE IS ON`, not the summary's words for it), that
    `CronList` still shows the heartbeat, and with several sessions that each
    one has answered with its heartbeat's id. If something fails, say what,
-   and ask whether to run `off`.
+   and ask whether to run `off`. Start your queue after this check, or at
+   your first heartbeat when that comes sooner. The rules that the hook gives
+   you when your turn ends are no reason to start before either.
 6. Report in a few lines, without a question: on since when, your heartbeat
    and its cadence, where the record is, the first pieces of the queue.
 
@@ -166,14 +173,16 @@ knows your heartbeat by its first words, the key included:
 > step 3 under "Off" in the away-mode skill, which ends with this heartbeat
 > deleted, and stop. If it is `on`,
 > what follows is the absence file as it stands now: work from it and not from
-> memory. (1) Read what is new in the record. (2) Look at your background
-> agents and tasks: review what finished and start its next step. (3) Move the
-> queue: if it holds work that waits on nobody, something is running on it
-> when this turn ends. (4) Has anything unparked one of your return items?
-> (5) Record what changed, and nothing when nothing did. (6) If this heartbeat
-> was armed more than 20 days ago, or its cadence no longer fits the queue,
-> create the new one, confirm it with `CronList`, then delete this one. Do not
-> end on a question.
+> memory. (1) Read what is new in the record. If the file has a usage ceiling,
+> run `status` again and read its `usage` lines by rule 10: while they hold the
+> queue, (2) and (3) start nothing. (2) Look at your background agents and
+> tasks: review what finished and start its next step. (3) Move the queue: if
+> it holds work that waits on nobody, something is running on it when this
+> turn ends. (4) Has anything unparked one of your return items? (5) Record
+> what changed, and nothing when nothing did. (6) If this heartbeat was armed
+> more than 20 days ago, or its cadence no longer fits the queue, create the
+> new one, confirm it with `CronList`, then delete this one. Do not end on a
+> question.
 
 A second heartbeat left by an interruption does no harm: each asks `status`
 and does the same work. Delete it when you see it. A recurring task expires
@@ -262,8 +271,7 @@ enough for all the sessions.
 
 ## Not in this version
 
-A stall check between sessions, an outage watcher, a digest and a usage
-budget. A project that has its own procedure for one of these writes it into
-its absence file, and the sessions follow it as written there. Turning away
-mode on or off by remote message is not in this version either, and no absence
-file can add it.
+A stall check between sessions, an outage watcher and a digest. A project that
+has its own procedure for one of these writes it into its absence file, and
+the sessions follow it as written there. Turning away mode on or off by remote
+message is not in this version either, and no absence file can add it.

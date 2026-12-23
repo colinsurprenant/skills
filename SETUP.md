@@ -552,6 +552,26 @@ An unattended session runs three commands of the script by itself. Allow them in
 With Claude Code's sandbox on, `~/.away-mode` also belongs in
 `sandbox.filesystem.allowWrite`.
 
+### The usage ceiling
+
+Claude Code gives a subscriber's status line the share used of each rate-limit
+window, and no hook's input carries it (docs, December 2026). So
+`trim/statusline.js` writes it to `~/.away-mode/usage`, once that folder
+exists, and `away-mode.sh status` prints it with its age. The absence file can
+name a ceiling, such as 80% of the seven-day window. At or over it the
+sessions start nothing new until the window resets or the number is under it
+again, so that an absence leaves me what I need when I am back.
+
+It needs `trim/statusline.js` as the status line. Without it `status` says
+`not known`, or shows a last reading that gets older, and one more than an hour
+old holds nothing. The numbers are the account's, so my own sessions count
+too. All interactive sessions on the machine keep them in the one file, each
+after a response of its own and never on a mere redraw, so the reading is from
+the last response and the age is its age. It is meant for one account per
+machine. Not every window is always there: on 2.1.356 my account showed the
+seven-day one alone. Codex and Kimi have limits of their own, which nothing
+here reads.
+
 ### The login
 
 A login has an end date, and using Claude Code does not move it. Once it has
@@ -609,10 +629,10 @@ output ends anyway.
 
 ### Not in this version
 
-A stall check between sessions, an outage watcher, a digest and a usage
-budget. A project with its own procedure for one of these writes it into its
-absence file. Turning away mode on or off by remote message is not in this
-version either, and no absence file can add it.
+A stall check between sessions, an outage watcher and a digest. A project with
+its own procedure for one of these writes it into its absence file. Turning
+away mode on or off by remote message is not in this version either, and no
+absence file can add it.
 
 ## Optional: delegate-build review lanes
 

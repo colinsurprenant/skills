@@ -53,6 +53,12 @@ Rules:
    in the record, slow the heartbeat and keep it.
 9. After a compaction or a restart: read this block and the absence file
    again, list your timers, re-arm what is missing, then carry on.
+10. A usage ceiling in the absence file holds the queue. Read the `usage`
+   lines of `status` before you start or dispatch a piece. At or over the
+   ceiling, start nothing, let what already runs finish, and record once that
+   the queue waits. Go on when `status` shows that the window has reset, or a
+   number under the ceiling. A window that is not shown, or was read more
+   than an hour ago, holds nothing: record that once and carry on.
 
 A sub-agent you dispatch is bound by rules 1, 3 and 4. It reports a choice
 back to you and records nothing itself.

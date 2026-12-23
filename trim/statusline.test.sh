@@ -228,6 +228,58 @@ console.log(bad === 0 ? "  warnAt <= critAt <= redAt <= skullAt <= limit for all
 process.exit(bad === 0 ? 0 : 1);
 ' || fail=$((fail+1))
 
+echo "--- the usage reading kept for away mode ---"
+# A home of its own: the reading goes under it, and none of this machine's is
+# seen or touched.
+home="$cfg/home"; mkdir "$home" "$cfg/tmp"; U="$home/.away-mode/usage"
+now=$(date +%s); soon=$((now + 7200)); later=$((now + 500000))
+# seen <session> <API time so far> <rate_limits>: one run of the status line.
+seen() {
+  printf '{"session_id":"%s","context_window":{"remaining_percentage":50},"cost":{"total_api_duration_ms":%s},"rate_limits":%s}' "$1" "$2" "$3" |
+    HOME="$home" TMPDIR="$cfg/tmp" node "$S" 2>/dev/null
+}
+w() { printf '{"used_percentage":%s,"resets_at":%s}' "$1" "$2"; }
+week() { seen "$1" "$2" "{\"seven_day\":$(w "$3" "$later")}" >/dev/null; }
+# kept: the file without its last column, the time read, which is checked apart.
+kept() { [ -f "$U" ] && cut -f1-3 "$U" | tr '\t\n' ' ;'; }
+k() { # label got expected
+  if [ "$2" = "$3" ]; then printf '%-62s OK\n' "$1"
+  else printf '%-62s **MISMATCH** (got "%s", expect "%s")\n' "$1" "$2" "$3"; fail=$((fail+1)); fi
+}
+week a 100 12
+k "no away-mode folder: none is made" "$(ls -A "$home")" ""
+mkdir "$home/.away-mode"
+seen b 0 null >/dev/null; seen b 100 null >/dev/null
+k "no usage in the input: nothing is written" "$(kept)" ""
+week b 200 12
+k "a response: its number is kept" "$(kept)" "seven_day 12 $later;"
+at=$(cut -f4 "$U" 2>/dev/null)
+k "and the time is now" "$([ "${at:-0}" -ge "$now" ] && [ "$at" -le "$(date +%s)" ] && echo yes)" yes
+seen b 300 "{\"five_hour\":$(w 40.44 "$soon"),\"seven_day\":$(w 79.6 "$later")}" >/dev/null
+k "both windows, with one decimal" "$(kept)" "five_hour 40.4 $soon;seven_day 79.6 $later;"
+week c 500 90; week b 300 40
+k "an idle session's redraw does not replace a newer number" "$(kept)" "seven_day 90 $later;"
+printf 'seven_day\t90\t%s\t%s\n' "$later" "$((now - 9000))" > "$U"; week c 500 90
+k "nor does a redraw with the same number make it look new" "$(cut -f4 "$U")" "$((now - 9000))"
+week c 600 90
+k "a response with the same number does" "$([ "$(cut -f4 "$U")" -ge "$now" ] && echo yes)" yes
+week b 400 5
+k "a response with a lower number counts at once" "$(kept)" "seven_day 5 $later;"
+seen b 500 "{\"seven_day\":$(w 8 "$soon")}" >/dev/null
+k "and so does one with an earlier reset" "$(kept)" "seven_day 8 $soon;"
+seen b 600 '{"seven_day":{"used_percentage":"a\tb","resets_at":1},"five_hour":{"used_percentage":5}}' >/dev/null
+k "neither text nor half a window is written" "$(kept)" "seven_day 8 $soon;"
+mkdir "$cfg/tmp/claude-ctx-d.json"; week d 100 50
+k "nor what a session with no bridge file to write would repeat" "$(kept)" "seven_day 8 $soon;"
+mkdir "$cfg/tmp/claude-ctx-e.log"; week e 100 51
+k "a debug log that cannot be read does not stop the reading" "$(kept)" "seven_day 51 $later;"
+for n in 1 2 3 4 5 6 7 8; do week "many$n" 100 "2$n" & done; wait
+k "eight at once: one whole reading" "$(kept | sed 's/ 2[1-8] / N /')" "seven_day N $later;"
+rm -f "$U"; mkdir "$U"
+k "one that cannot be written leaves the status line alone" "$(seen b 700 "{\"seven_day\":$(w 9 "$later")}" | grep -c Claude)" 1
+k "and the session's own bridge file is written all the same" "$(grep -o '"api_ms":[0-9]*' "$cfg/tmp/claude-ctx-b.json")" '"api_ms":700'
+k "and nothing beside the reading is left in the folder" "$(ls -A "$home/.away-mode" "$U" | tr '\n' ' ')" "$home/.away-mode: usage  $U: "
+
 echo
 if [ "$fail" -eq 0 ]; then
   echo "PASS: all cases"

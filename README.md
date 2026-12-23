@@ -143,14 +143,16 @@ wrap, runs under Claude Code's own permission checks instead.
 
 ### Trim
 
-- **[trim/statusline.js](trim/statusline.js)**: status line script.
+- **[trim/statusline.js](trim/statusline.js)**: status line script. On a
+  machine that uses away mode it also keeps the account's usage reading, which
+  the away-mode script prints.
 - **[trim/compact-point.js](trim/compact-point.js)**: works out where
   auto-compaction fires from the environment and the user settings file. The
   status line and `bin/doctor` both read it.
 - **[trim/statusline.test.sh](trim/statusline.test.sh)**: renders the status
-  line against crafted payloads and asserts the colour band and what the bar
-  is measured against. Run it directly; `STATUSLINE=/path/to/other.js` points
-  it at another build for comparison.
+  line against crafted payloads and asserts the colour band, what the bar
+  is measured against and the usage reading it keeps. Run it directly;
+  `STATUSLINE=/path/to/other.js` points it at another build for comparison.
 
 ## Sandboxing
 

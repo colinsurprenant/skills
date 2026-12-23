@@ -8,6 +8,38 @@ const path = require('path');
 const os = require('os');
 const { readUserSettings, compactPoint, nudgeTokens } = require('./compact-point.js');
 
+// Keep the account's usage where `away-mode.sh status` reads it: one line per
+// rate-limit window, tab-separated: name, percent used, reset time, time read
+// (both in epoch seconds). Only for a machine that uses away mode, which is
+// one that has its folder.
+//
+// Every session writes the one file and the last to write wins, so a session
+// writes only after a response of its own. A redraw can come at any time, with
+// the numbers of a response that is long past. What tells them apart is the
+// time spent on the API: it rises with a response and not with a redraw, and
+// the session's bridge file holds what it was. Without that file one redraw
+// can pass for a response, until the next response of any session.
+function keepUsage(limits) {
+  const dir = path.join(os.homedir(), '.away-mode');
+  if (!limits || !fs.existsSync(dir)) return;
+  const lines = [];
+  for (const name of ['five_hour', 'seven_day']) {
+    // Either window can be absent.
+    const { used_percentage: used, resets_at: resets } = limits[name] || {};
+    if (!Number.isFinite(used) || !Number.isFinite(resets)) continue;
+    lines.push([name, Math.round(used * 10) / 10, Math.round(resets), Math.floor(Date.now() / 1000)].join('\t') + '\n');
+  }
+  if (!lines.length) return;
+  // By rename, so that a reader never sees half a file.
+  const part = path.join(dir, `usage.${process.pid}`);
+  try {
+    fs.writeFileSync(part, lines.join(''), { mode: 0o600 });
+    fs.renameSync(part, path.join(dir, 'usage'));
+  } finally {
+    fs.rmSync(part, { force: true });
+  }
+}
+
 // Read JSON from stdin
 let input = '';
 // Timeout guard: if stdin doesn't close within 3s (e.g. pipe issues on
@@ -72,6 +104,9 @@ process.stdin.on('end', () => {
       if (session) {
         try {
           const bridgePath = path.join(os.tmpdir(), `claude-ctx-${session}.json`);
+          const apiMs = data.cost?.total_api_duration_ms;
+          let apiMsBefore;
+          try { apiMsBefore = JSON.parse(fs.readFileSync(bridgePath, 'utf8')).api_ms; } catch (e) { /* the first time */ }
           const bridgeData = JSON.stringify({
             session_id: session,
             remaining_percentage: remaining,
@@ -84,9 +119,14 @@ process.stdin.on('end', () => {
             compact_point: cp.point,
             pct_override: cp.pct,
             context_window_full: data.context_window,
+            api_ms: apiMs,
             timestamp: Math.floor(Date.now() / 1000)
           });
           fs.writeFileSync(bridgePath, bridgeData);
+          // Only once the bridge file is written: without it every redraw from
+          // here on would pass for a response. And before the log below, which
+          // can fail for reasons of its own.
+          if (apiMs !== apiMsBefore) keepUsage(data.rate_limits);
 
           // Append-only debug log: one line per statusline tick when used_percentage changes.
           // Used to compare where compaction actually fires with the point worked out above.
@@ -99,7 +139,7 @@ process.stdin.on('end', () => {
             fs.appendFileSync(logPath, line);
           }
         } catch (e) {
-          // Silent fail -- bridge is best-effort, don't break statusline
+          // Silent fail -- bridge and usage are best-effort, don't break statusline
         }
       }
 
