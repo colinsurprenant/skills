@@ -42,6 +42,11 @@ Standing rules while active:
    from `roster.conf`, so no per-dispatch override is needed.
 3. Write the work orders. Each is self-contained:
    - **Goal** — what to build and why (one sentence of intent).
+   - **Checkout** — the absolute path to build in, the same in every order of
+     the build, fix orders included. A build that goes on a branch gets one
+     worktree, created before the first dispatch where builders can write.
+     Never leave the path out: the builder would work wherever it starts,
+     which can be the main checkout.
    - **Scope** — files/modules to touch; what is explicitly out of scope.
    - **Constraints** — contracts to preserve, patterns to follow (name the files).
    - **Acceptance criteria** — observable, checkable statements.
