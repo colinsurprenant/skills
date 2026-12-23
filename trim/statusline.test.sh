@@ -269,6 +269,8 @@ seen b 500 "{\"seven_day\":$(w 8 "$soon")}" >/dev/null
 k "and so does one with an earlier reset" "$(kept)" "seven_day 8 $soon;"
 seen b 600 '{"seven_day":{"used_percentage":"a\tb","resets_at":1},"five_hour":{"used_percentage":5}}' >/dev/null
 k "neither text nor half a window is written" "$(kept)" "seven_day 8 $soon;"
+mkdir "$cfg/tmp/claude-ctx-d.json"; week d 100 50
+k "nor what a session with no bridge file to write would repeat" "$(kept)" "seven_day 8 $soon;"
 for n in 1 2 3 4 5 6 7 8; do week "many$n" 100 "2$n" & done; wait
 k "eight at once: one whole reading" "$(kept | sed 's/ 2[1-8] / N /')" "seven_day N $later;"
 rm -f "$U"; mkdir "$U"

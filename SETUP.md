@@ -559,8 +559,8 @@ window, and no hook's input carries it (docs, December 2026). So
 `trim/statusline.js` writes it to `~/.away-mode/usage`, once that folder
 exists, and `away-mode.sh status` prints it with its age. The absence file can
 name a ceiling, such as 80% of the seven-day window. At or over it the
-sessions start nothing new until the window resets, so an absence cannot use
-up what I need when I am back.
+sessions start nothing new until the window resets or the number is under it
+again, so that an absence leaves me what I need when I am back.
 
 It needs `trim/statusline.js` as the status line. Without it `status` says
 `not known`, or shows a last reading that gets older, and one more than an hour

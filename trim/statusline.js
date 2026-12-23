@@ -19,17 +19,13 @@ const { readUserSettings, compactPoint, nudgeTokens } = require('./compact-point
 // time spent on the API: it rises with a response and not with a redraw, and
 // the session's bridge file holds what it was. Without that file one redraw
 // can pass for a response, until the next response of any session.
-function keepUsage(data, bridgePath) {
+function keepUsage(limits) {
   const dir = path.join(os.homedir(), '.away-mode');
-  const spent = data.cost?.total_api_duration_ms;
-  if (!data.rate_limits || !fs.existsSync(dir)) return;
-  let before;
-  try { before = JSON.parse(fs.readFileSync(bridgePath, 'utf8')).api_ms; } catch (e) { /* the first time */ }
-  if (spent === before) return;
+  if (!limits || !fs.existsSync(dir)) return;
   const lines = [];
   for (const name of ['five_hour', 'seven_day']) {
     // Either window can be absent.
-    const { used_percentage: used, resets_at: resets } = data.rate_limits[name] || {};
+    const { used_percentage: used, resets_at: resets } = limits[name] || {};
     if (!Number.isFinite(used) || !Number.isFinite(resets)) continue;
     lines.push([name, Math.round(used * 10) / 10, Math.round(resets), Math.floor(Date.now() / 1000)].join('\t') + '\n');
   }
@@ -108,8 +104,9 @@ process.stdin.on('end', () => {
       if (session) {
         try {
           const bridgePath = path.join(os.tmpdir(), `claude-ctx-${session}.json`);
-          // Before the bridge file is written: it is compared with what is there.
-          try { keepUsage(data, bridgePath); } catch (e) { /* best-effort too */ }
+          const apiMs = data.cost?.total_api_duration_ms;
+          let apiMsBefore;
+          try { apiMsBefore = JSON.parse(fs.readFileSync(bridgePath, 'utf8')).api_ms; } catch (e) { /* the first time */ }
           const bridgeData = JSON.stringify({
             session_id: session,
             remaining_percentage: remaining,
@@ -122,7 +119,7 @@ process.stdin.on('end', () => {
             compact_point: cp.point,
             pct_override: cp.pct,
             context_window_full: data.context_window,
-            api_ms: data.cost?.total_api_duration_ms,
+            api_ms: apiMs,
             timestamp: Math.floor(Date.now() / 1000)
           });
           fs.writeFileSync(bridgePath, bridgeData);
@@ -137,8 +134,12 @@ process.stdin.on('end', () => {
             const line = `${new Date().toISOString()} used_pct=${usedPct} remaining=${remaining} used_tokens=${usedTokens} window=${windowSize} compact_point=${cp.point} override=${cp.pct}\n`;
             fs.appendFileSync(logPath, line);
           }
+
+          // Last, so only once the bridge file is written: without it every
+          // redraw from here on would pass for a response.
+          if (apiMs !== apiMsBefore) keepUsage(data.rate_limits);
         } catch (e) {
-          // Silent fail -- bridge is best-effort, don't break statusline
+          // Silent fail -- bridge and usage are best-effort, don't break statusline
         }
       }
 

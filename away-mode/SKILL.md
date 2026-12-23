@@ -174,10 +174,10 @@ knows your heartbeat by its first words, the key included:
 > deleted, and stop. If it is `on`,
 > what follows is the absence file as it stands now: work from it and not from
 > memory. (1) Read what is new in the record. If the file has a usage ceiling,
-> run `status` again for its `usage` lines, which this turn has refreshed: at
-> or over it, (2) and (3) start nothing. (2) Look at your background agents
-> and tasks: review what finished and start its next step. (3) Move the queue:
-> if it holds work that waits on nobody, something is running on it when this
+> run `status` again and read its `usage` lines by rule 10: while they hold the
+> queue, (2) and (3) start nothing. (2) Look at your background agents and
+> tasks: review what finished and start its next step. (3) Move the queue: if
+> it holds work that waits on nobody, something is running on it when this
 > turn ends. (4) Has anything unparked one of your return items? (5) Record
 > what changed, and nothing when nothing did. (6) If this heartbeat was armed
 > more than 20 days ago, or its cadence no longer fits the queue, create the
