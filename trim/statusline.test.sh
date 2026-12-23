@@ -271,6 +271,8 @@ seen b 600 '{"seven_day":{"used_percentage":"a\tb","resets_at":1},"five_hour":{"
 k "neither text nor half a window is written" "$(kept)" "seven_day 8 $soon;"
 mkdir "$cfg/tmp/claude-ctx-d.json"; week d 100 50
 k "nor what a session with no bridge file to write would repeat" "$(kept)" "seven_day 8 $soon;"
+mkdir "$cfg/tmp/claude-ctx-e.log"; week e 100 51
+k "a debug log that cannot be read does not stop the reading" "$(kept)" "seven_day 51 $later;"
 for n in 1 2 3 4 5 6 7 8; do week "many$n" 100 "2$n" & done; wait
 k "eight at once: one whole reading" "$(kept | sed 's/ 2[1-8] / N /')" "seven_day N $later;"
 rm -f "$U"; mkdir "$U"

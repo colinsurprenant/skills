@@ -123,6 +123,10 @@ process.stdin.on('end', () => {
             timestamp: Math.floor(Date.now() / 1000)
           });
           fs.writeFileSync(bridgePath, bridgeData);
+          // Only once the bridge file is written: without it every redraw from
+          // here on would pass for a response. And before the log below, which
+          // can fail for reasons of its own.
+          if (apiMs !== apiMsBefore) keepUsage(data.rate_limits);
 
           // Append-only debug log: one line per statusline tick when used_percentage changes.
           // Used to compare where compaction actually fires with the point worked out above.
@@ -134,10 +138,6 @@ process.stdin.on('end', () => {
             const line = `${new Date().toISOString()} used_pct=${usedPct} remaining=${remaining} used_tokens=${usedTokens} window=${windowSize} compact_point=${cp.point} override=${cp.pct}\n`;
             fs.appendFileSync(logPath, line);
           }
-
-          // Last, so only once the bridge file is written: without it every
-          // redraw from here on would pass for a response.
-          if (apiMs !== apiMsBefore) keepUsage(data.rate_limits);
         } catch (e) {
           // Silent fail -- bridge and usage are best-effort, don't break statusline
         }
