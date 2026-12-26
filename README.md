@@ -147,7 +147,8 @@ wrap, runs under Claude Code's own permission checks instead.
   machine that uses away mode it also keeps the account's usage reading, which
   the away-mode script prints.
 - **[trim/compact-point.js](trim/compact-point.js)**: works out where
-  auto-compaction fires from the environment and the user settings file. The
+  auto-compaction fires from the environment and the user settings file, and
+  in a session checks that against the percentage Claude Code reports. The
   status line and `bin/doctor` both read it.
 - **[trim/statusline.test.sh](trim/statusline.test.sh)**: renders the status
   line against crafted payloads and asserts the colour band, what the bar

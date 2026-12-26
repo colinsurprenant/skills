@@ -65,17 +65,25 @@ process.stdin.on('end', () => {
       ? (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0)
       : 0;
     const windowSize = data.context_window?.context_window_size;
-    // What the display measures against. With auto-compaction on and a window
-    // configured, that is the point where compaction fires; otherwise the
-    // model's full window. The input carries no such point, so compact-point.js
-    // works it out from this process's environment, which is the session's,
-    // and the user settings file.
+    // What the display measures against. With auto-compaction on and its
+    // window known, that is the point where compaction fires; otherwise the
+    // model's full window. The input names neither, so compact-point.js works
+    // the window out from this process's environment, which is the session's,
+    // and the user settings file, and checks it against the input's own
+    // percentage. When the two disagree it goes by the percentage, which is
+    // good to a few percent only, and the size is shown with a "~".
     const settings = readUserSettings();
-    const cp = compactPoint({ settings, modelId: data.model?.id, contextWindow: windowSize });
+    const reading = {
+      tokens: data.context_window?.total_input_tokens,
+      used: data.context_window?.used_percentage,
+      version: data.version,
+    };
+    const cp = compactPoint({ settings, modelId: data.model?.id, contextWindow: windowSize, reading });
     const limit = cp.point || windowSize;
+    const about = cp.point && cp.approximate ? '~' : '';
     let model = data.model?.display_name || 'Claude';
     if (usedTokens > 0 && limit) {
-      const ctxStr = `(${fmtK(usedTokens)} / ${fmtK(limit)} context)`;
+      const ctxStr = `(${fmtK(usedTokens)} / ${about}${fmtK(limit)} context)`;
       model = /\([^)]*context\)/.test(model)
         ? model.replace(/\([^)]*context\)/, ctxStr)
         : `${model} ${ctxStr}`;
@@ -92,8 +100,8 @@ process.stdin.on('end', () => {
       // auto-compaction is on (Claude Code 2.1.336 and later) and against the
       // full window otherwise, so it is turned back into tokens on that base.
       // Two cases stay approximate: an older Claude Code, and auto-compaction
-      // on with no window configured, where the base is a window Claude Code
-      // picked and the full window stands in for it.
+      // on with no window known, where the base is a window Claude Code picked
+      // and the full window stands in for it.
       const pctBase = cp.point ? cp.window : win;
       const effTokens = limit && usedTokens > 0
         ? usedTokens
@@ -117,6 +125,7 @@ process.stdin.on('end', () => {
             auto_compact: cp.enabled,
             auto_compact_window: cp.window,
             compact_point: cp.point,
+            compact_point_approximate: cp.approximate,
             pct_override: cp.pct,
             context_window_full: data.context_window,
             api_ms: apiMs,
@@ -135,7 +144,7 @@ process.stdin.on('end', () => {
           const lastLine = fs.existsSync(logPath) ? (fs.readFileSync(logPath, 'utf8').trim().split('\n').pop() || '') : '';
           const lastUsedPct = lastLine ? Number((lastLine.match(/used_pct=(\d+)/) || [])[1]) : null;
           if (usedPct != null && usedPct !== lastUsedPct) {
-            const line = `${new Date().toISOString()} used_pct=${usedPct} remaining=${remaining} used_tokens=${usedTokens} window=${windowSize} compact_point=${cp.point} override=${cp.pct}\n`;
+            const line = `${new Date().toISOString()} used_pct=${usedPct} remaining=${remaining} used_tokens=${usedTokens} window=${windowSize} compact_point=${cp.point} approximate=${cp.approximate} override=${cp.pct}\n`;
             fs.appendFileSync(logPath, line);
           }
         } catch (e) {
@@ -159,8 +168,9 @@ process.stdin.on('end', () => {
       //   below the red threshold and never above 95% of the point.
       // - Limit is the full window: the skull sits at 500k, or at 95% of a
       //   smaller window. With auto-compaction off that wall is terminal. With
-      //   it on and no window configured, Claude Code compacts at a point this
-      //   script does not know, somewhere under the wall.
+      //   it on and no window known (none configured, and no usable reading
+      //   yet), Claude Code compacts at a point this script does not know,
+      //   somewhere under the wall.
       const warnAt = Math.min(100_000, 0.70 * win);
       const critAt = Math.min(200_000, 0.80 * win);
       const redAt = Math.min(300_000, 0.90 * win);

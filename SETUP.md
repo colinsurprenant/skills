@@ -230,23 +230,33 @@ path to your clone:
     }
 
 The context bar reports raw tokens against the point where compaction fires
-when auto-compaction is on and a window is configured, and against the
+when auto-compaction is on and its window is known, and against the
 model's full window otherwise. The colours at 100K, 200K and 300K mark cost.
 The last band, a blinking skull, means a handoff is due and compaction is
 next: it starts at the handoff nudge when one is set, and at 80% of the
 compaction point when none is. With auto-compaction off it starts at 500K and
-marks a hard wall. With auto-compaction on and no window size configured the
-script has no point to measure against: it shows the same display, although
-Claude Code will compact somewhere under that wall. In every case the skull
+marks a hard wall. With auto-compaction on, no window size configured and no
+usable percentage yet (see below), the script has no point to measure
+against: it shows the same display, although Claude Code will compact
+somewhere under that wall. In every case the skull
 starts no earlier than the last colour and no later than 95% of what the bar
 measures against, and on a small window the colours are capped as well, at
 70%, 80% and 90% of it.
 
 The script works the compaction point out by itself, since the status line
-input does not carry it. It reads the environment and the user settings file
+input does not name it. It reads the environment and the user settings file
 only (`~/.claude/settings.json`, or the one under `CLAUDE_CONFIG_DIR` when
-that is set), so a settings scope that outranks the user file can move the
-real point.
+that is set), and checks the window it finds there against the session. From
+Claude Code 2.1.336 on, the percentage in the input is measured against the
+window Claude Code really applies, whatever settings scope, flag or default
+it comes from. When that percentage does not fit the configured window, or
+none is configured, the window is worked out from the percentage instead and
+the size is shown with a `~`, as in `200k / ~367k context`. The percentage is
+a whole number, so such a size is good to about 5% at the start of a session
+and 1% halfway, and it is not used under 10%. Whether auto-compaction is on
+still comes from the environment and the user file alone. If a higher scope
+turns it off, the bar can still show a compaction point where there is none:
+the one of the configured window, or one just under the full window.
 It also estimates: the Claude Code docs give no rule for where compaction
 fires inside the window, only two examples that both sit about 33K under it,
 and the script subtracts that.
@@ -319,7 +329,8 @@ These settings in `~/.claude/settings.json` carry it:
   precedence over the top-level key in the same file, and the
   `CLAUDE_CODE_AUTO_COMPACT_WINDOW` variable over both. With none of them,
   or with `"auto"` on the per-model line, Claude Code picks the window
-  itself, and the status line and `bin/doctor` then do not know the point.
+  itself. `bin/doctor` then does not know the point, and the status line
+  shows an approximate one once a session has used 10% of the window.
   Compaction fires a little under the window: the two examples in the Claude
   Code docs put it about 33K below.
 - `DIRECTOR_HANDOFF_NUDGE_TOKENS` is Director's opt-in reminder once a
