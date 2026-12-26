@@ -20,17 +20,26 @@ const within = (dir, p) => {
   const rel = path.relative(dir, p);
   return rel !== '..' && !rel.startsWith(`..${path.sep}`);
 };
-const realOr = (p) => {
-  try { return realpathSync.native(p); } catch { return path.resolve(p); }
+// The real path, also of a folder that does not exist yet: a missing state
+// folder under a symlink belongs where the link points.
+const real = (p) => {
+  try {
+    return realpathSync.native(p);
+  } catch (e) {
+    if (e.code !== 'ENOENT') throw e;
+    return path.join(real(path.dirname(p)), path.basename(p));
+  }
 };
 
 const settings = JSON.parse(readFileSync(process.argv[2], 'utf8'));
 const { allowWrite, denyWrite } = settings.filesystem;
-const roots = allowWrite.map((p) => realOr(p.replace(/^~(?=\/|$)/, homedir())));
+const roots = allowWrite.map((p) => real(p.replace(/^~(?=\/|$)/, homedir())));
 
 // Without the caller's GIT_* variables, which can name another repo or hide this
-// one, and in English, for the check on the message below.
+// one; past mount points, so that a disk mounted inside a checkout still leads to
+// it; and in English, for the check on the message below.
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')));
+env.GIT_DISCOVERY_ACROSS_FILESYSTEM = '1';
 env.LC_ALL = 'C';
 
 const cwd = realpathSync.native(process.cwd());
@@ -45,12 +54,12 @@ try {
   // Only git's own "no repository here" means there is nothing to protect. Any
   // other failure (unsafe ownership, a broken config) can hide a writable repo.
   const why = (e.stderr || e.message).trim();
-  if (!/^fatal: not a git repository \(or any/m.test(why)) refuse(`git could not name the repo here: ${why}`);
+  if (!/^fatal: not a git repository \(or any of the parent directories\)/m.test(why)) refuse(`git could not name the repo here: ${why}`);
   note(`no git repo at ${cwd}, so there is nothing to write-protect`);
 }
 // A newline in a path or a core.worktree setting makes the answer name something
 // other than the checkout we are in.
-if (dirs.length && (dirs.length !== 2 || !within(realOr(dirs[0]), cwd))) {
+if (dirs.length && (dirs.length !== 2 || !within(real(dirs[0]), cwd))) {
   refuse(`git's answer does not name the checkout at ${cwd}`);
 }
 

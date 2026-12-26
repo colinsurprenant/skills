@@ -87,7 +87,8 @@ rubric="$(awk 'f>1; /^---[[:space:]]*$/{f++}' "$rubric_file")"
 # --settings, sandbox.enabled false: Claude Code's own Bash sandbox cannot start
 #   inside srt. With the user's setting on, the reviewer's first git call fails
 #   with `listen EPERM`, and the run can still exit 0. srt is the boundary here.
-#   Applies to this run only.
+#   Applies to this run only. An organization's managed settings outrank it: where
+#   they force that sandbox on, this lane does not work.
 sandbox_note="You are running under an OS sandbox. Do not write to the repo or \
 anywhere outside temp space: almost every such write is mechanically rejected, \
 and a rejected action can kill your process."
@@ -116,10 +117,9 @@ if [ -n "$dry_run" ]; then
 fi
 
 # The checked-in settings plus a write block on the repo under review, which temp
-# space would otherwise leave writable (lane-settings.mjs). No settings, no run.
-settings="$(mktemp "${TMPDIR:-/tmp}/claude-review-settings-XXXXXX")" || exit 70
-trap 'rm -f -- "$settings"' EXIT
-node "$dir/lane-settings.mjs" "$dir/claude-srt-settings.json" > "$settings" || {
+# space would otherwise leave writable (lane-settings.mjs). Never put in a file:
+# another lane running now could edit it there. No settings, no run.
+settings="$(node "$dir/lane-settings.mjs" "$dir/claude-srt-settings.json")" || {
   echo "claude-review: could not build the sandbox settings; no review ran" >&2
   exit 70
 }
@@ -133,4 +133,4 @@ node "$dir/lane-settings.mjs" "$dir/claude-srt-settings.json" > "$settings" || {
 report="$(mktemp "${TMPDIR:-/tmp}/claude-review-XXXXXX")"
 echo "claude-review: tee'ing report to $report" >&2
 
-srt --settings "$settings" -c "$cmd" < /dev/null | tee "$report"
+srt --settings <(printf '%s' "$settings") -c "$cmd" < /dev/null | tee "$report"

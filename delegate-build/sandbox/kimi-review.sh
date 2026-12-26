@@ -119,10 +119,9 @@ if [ -n "$dry_run" ]; then
 fi
 
 # The checked-in settings plus a write block on the repo under review, which temp
-# space would otherwise leave writable (lane-settings.mjs). No settings, no run.
-settings="$(mktemp "${TMPDIR:-/tmp}/kimi-review-settings-XXXXXX")" || exit 70
-trap 'rm -f -- "$settings"' EXIT
-node "$dir/lane-settings.mjs" "$dir/kimi-srt-settings.json" > "$settings" || {
+# space would otherwise leave writable (lane-settings.mjs). Never put in a file:
+# another lane running now could edit it there. No settings, no run.
+settings="$(node "$dir/lane-settings.mjs" "$dir/kimi-srt-settings.json")" || {
   echo "kimi-review: could not build the sandbox settings; no review ran" >&2
   exit 70
 }
@@ -133,4 +132,4 @@ report="$(mktemp "${TMPDIR:-/tmp}/kimi-review-XXXXXX")"
 echo "kimi-review: tee'ing report to $report" >&2
 
 # No exec: the pipeline needs this shell. pipefail propagates srt's status.
-srt --settings "$settings" -c "$cmd" < /dev/null | tee "$report"
+srt --settings <(printf '%s' "$settings") -c "$cmd" < /dev/null | tee "$report"

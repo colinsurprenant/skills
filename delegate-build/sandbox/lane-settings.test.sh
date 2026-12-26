@@ -79,6 +79,10 @@ added "$repo" "$tmp/elsewhere.json"; is "repo outside the writable folders: noth
 jq --arg p "$repo/sub" '.filesystem.allowWrite = [$p]' "$base" >"$tmp/inside.json"
 added "$repo" "$tmp/inside.json";    is "repo around a writable folder: nothing added" "$rc:$got" "0:"
 has "repo around a writable folder: said on stderr" "$err" "no write block"
+ln -s "$tmp/plain" "$repo/out"
+jq --arg p "$repo/out/missing" '.filesystem.allowWrite += [$p]' "$base" >"$tmp/vialink.json"
+added "$repo" "$tmp/vialink.json"
+is "missing writable folder under a link out of the repo: blocked" "$got" "$repo,$repo/.git"
 echo '{' >"$tmp/broken.json"
 added "$repo" "$tmp/broken.json";    refused "broken settings: refused" "JSON"
 
@@ -87,7 +91,7 @@ added "$repo" "$tmp/broken.json";    refused "broken settings: refused" "JSON"
 mkdir "$tmp/bin" "$tmp/nonode" "$tmp/t"
 cat >"$tmp/bin/srt" <<'EOF'
 #!/bin/sh
-echo "srt ran"; cat "$2"; printf '%s\n' "$4"; exit 7
+echo "srt ran"; echo "settings from $2"; cat "$2"; printf '%s\n' "$4"; exit 7
 EOF
 printf '#!/bin/sh\nexit 0\n' | tee "$tmp/bin/claude" >"$tmp/bin/agy"
 printf '#!/bin/sh\nexit 1\n' >"$tmp/nonode/node"
@@ -97,12 +101,10 @@ for lane in kimi gemini claude; do
   out="$(cd "$repo" && PATH="$tmp/bin:$PATH" TMPDIR="$tmp/t" "$w" x 2>/dev/null)"; rc=$?
   has "$lane wrapper: srt gets the repo write block" "$out" "\"$repo\""
   is "$lane wrapper: srt's exit status comes through" "$rc" 7
-  is "$lane wrapper: its settings file is removed" "$(find "$tmp/t" -name '*settings*')" ""
+  has "$lane wrapper: the settings come through a pipe, not a file" "$out" "settings from /dev/fd/"
+  is "$lane wrapper: only the report is left behind" "$(find "$tmp/t" -type f ! -name '*-review-??????')" ""
   out="$(cd "$repo" && PATH="$tmp/nonode:$tmp/bin:$PATH" TMPDIR="$tmp/t" "$w" x 2>/dev/null)"; rc=$?
   is "$lane wrapper: no settings, no review" "$rc:$out" "70:"
-  is "$lane wrapper: its settings file is removed then too" "$(find "$tmp/t" -name '*settings*')" ""
-  out="$(cd "$repo" && PATH="$tmp/bin:$PATH" TMPDIR="$tmp/none" "$w" x 2>/dev/null)"; rc=$?
-  is "$lane wrapper: no temp folder, no review" "$rc:$out" "70:"
 done
 out="$(cd "$repo" && PATH="$tmp/bin:$PATH" TMPDIR="$tmp/t" "$dir/claude-review.sh" x 2>/dev/null)"
 has "claude wrapper: Claude Code's own sandbox is off in the child" "$out" \

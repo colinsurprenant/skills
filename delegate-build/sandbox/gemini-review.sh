@@ -114,11 +114,9 @@ if [ -n "$dry_run" ]; then
 fi
 
 # The checked-in settings plus a write block on the repo under review, which temp
-# space would otherwise leave writable (lane-settings.mjs). No settings, no run.
-settings="$(mktemp "${TMPDIR:-/tmp}/gemini-review-settings-XXXXXX")" || exit 70
-err=""
-trap 'rm -f -- "$settings" "$err"' EXIT
-node "$dir/lane-settings.mjs" "$dir/gemini-srt-settings.json" > "$settings" || {
+# space would otherwise leave writable (lane-settings.mjs). Never put in a file:
+# another lane running now could edit it there. No settings, no run.
+settings="$(node "$dir/lane-settings.mjs" "$dir/gemini-srt-settings.json")" || {
   echo "gemini-review: could not build the sandbox settings; no review ran" >&2
   exit 70
 }
@@ -126,11 +124,12 @@ node "$dir/lane-settings.mjs" "$dir/gemini-srt-settings.json" > "$settings" || {
 # mktemp, not a hand-built name (see kimi-review.sh).
 report="$(mktemp "${TMPDIR:-/tmp}/gemini-review-XXXXXX")"
 err="$(mktemp "${TMPDIR:-/tmp}/gemini-review-stderr-XXXXXX")"
+trap 'rm -f -- "$err"' EXIT
 echo "gemini-review: tee'ing report to $report" >&2
 
 # No exec: the pipeline needs this shell. pipefail propagates srt's status.
 rc=0
-srt --settings "$settings" -c "$cmd" < /dev/null 2> "$err" | tee "$report" || rc=$?
+srt --settings <(printf '%s' "$settings") -c "$cmd" < /dev/null 2> "$err" | tee "$report" || rc=$?
 
 # agy can exit 0 with nothing on stdout when a tool it needed was refused. An
 # empty report must never read as a clean review.
