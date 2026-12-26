@@ -19,7 +19,12 @@ re-orient from a handoff. Here the plan and judgment state stay hot on the
 main loop across the workstream while fresh builders at the roster's pinned
 model and effort carry the bulk, whatever model runs the main loop. It does
 not save tokens: in M8 (parley, 2026-09) the main loop alone cost more
-than a solo run of the same task on the same model. Never advertise a saving.
+than a solo run of the same task on the same model. Nor did spanning two
+sessions make it pay: in M9 (parley, 2026-10) the split cost 2.8 times a solo
+run (57 against 20 USD) with no clear gain in correctness, though its tests
+were much stronger (mutation score 86% against 64%). That is one build each
+way; a multi-day build that outgrows a context window is still unmeasured.
+Never advertise a saving.
 
 The model gate exists because Phases 3 and 5 put review and triage on the main
 loop, and running those on a weaker model than the builders is a different

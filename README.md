@@ -98,8 +98,11 @@ wrap, runs under Claude Code's own permission checks instead.
   installed (a GPT lane through Codex, a Kimi lane through OpenCode, a Gemini
   lane through Antigravity on trial, an opt-in sandboxed Claude lane). Lanes
   are named by model family, since the model inside a lane and its access path
-  both change. The split buys context continuity, not a token saving: measured
-  on a one-session task, it cost more than a solo run for equal quality.
+  both change. The split buys context continuity, not a token saving: on
+  a one-session task it cost about four times a solo run for equal quality,
+  and on a two-session task 2.8 times, with no clear gain in correctness but
+  much stronger tests (one build each way). A multi-day build has not been
+  measured.
   SKILL.md is the harness-neutral core (roles, phases, order shape, lane
   policy); [claude-code.md](delegate-build/claude-code.md) and
   [codex.md](delegate-build/codex.md) hold each harness's mechanics:
