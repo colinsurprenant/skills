@@ -4,7 +4,8 @@
       "~/.ssh",
       "~/.config/opencode/service*.json*",
       "~/.local/state/opencode/service*.json*",
-      "~/.claude/ide"
+      "~/.claude/ide",
+      "~/.gemini/antigravity-cli/daemon"
     ],
     "allowWrite": [
       "~/.local/share/opencode",

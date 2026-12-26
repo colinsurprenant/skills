@@ -172,12 +172,13 @@ and supervision rather than model goodwill:
 - The **Gemini reviewer**, Google's Antigravity CLI running headless, is wrapped
   the same way by
   [delegate-build/sandbox/gemini-review.sh](delegate-build/sandbox/gemini-review.sh):
-  writes confined to that CLI's state dir and temp space, network confined to
-  three Google API hosts and loopback, and the CLI's own file-writing tool
-  denied. It needs one `srt` switch the other lanes do not, access to macOS's
-  trust service, which `srt` documents as a possible exfiltration path. An
-  empty report counts as a failed run, because the CLI exits 0 with no output
-  when a tool is refused.
+  writes confined to one folder of that CLI's state dir and temp space, outbound
+  network confined to three Google API hosts and loopback, and the CLI's own
+  file-writing tool denied. It needs two `srt` switches the other lanes do not:
+  access to macOS's trust service, which `srt` documents as a possible
+  exfiltration path, and pseudo-terminals, a rule that also reaches your other
+  open terminals. An empty report counts as a failed run, because the CLI can
+  exit 0 with no output when a tool is refused.
 - The **GPT reviewer**, reached through Codex from a Claude Code main loop,
   runs OS-sandboxed read-only because its request says review-only: the lane
   is the plugin's `/codex:rescue` command, shipped by OpenAI rather than

@@ -204,7 +204,8 @@ ask first), or skip the phase.
   to the Kimi API and model catalogs, plus listening on any interface and
   connecting out to loopback (OpenCode 2's private server needs it, so the
   lane does not contain a deliberate escape through a local service; the
-  OpenCode service password and Claude Code IDE tokens stay unreadable), repo
+  OpenCode service password and the Claude Code IDE and Antigravity session
+  tokens stay unreadable), repo
   read-only unless it sits under one of those
   writable roots (OpenCode's state dirs, `/tmp`, `/private/tmp`,
   `/private/var/folders`). If srt is missing the wrapper refuses;
@@ -217,17 +218,22 @@ ask first), or skip the phase.
   review survives a killed run.
 - **Gemini (via Antigravity)**, on trial since 2026-12-25: the wrapper pins the
   model from `roster.conf` (the id carries the effort) and runs Google's `agy -p`
-  under srt: writes confined to agy's state dir and temp space, network to
-  three Google API hosts plus loopback, repo read-only unless it sits under one
-  of those writable roots, agy's file-writing tool denied as well. Two limits:
-  a deliberate escape through a local service is not contained (as for Kimi),
-  and srt's trustd switch, which agy needs for TLS, is a possible exfiltration
-  path by srt's own documentation. It sends the code it reads to Google under
-  the user's own account settings. If srt is missing the wrapper refuses;
-  report it and let the user decide, never fall back to a bare `agy -p`, which
-  edits files without asking. A refused tool makes agy exit 0 with no output:
-  the wrapper turns that into a failure, so report the lane as down, never as
-  "no findings". It tees stdout like Kimi.
+  under srt: writes confined to one folder of agy's state dir and temp space,
+  network to three Google API hosts, plus listening on any interface and
+  connecting out to loopback, repo read-only unless it sits under one of those
+  writable roots, agy's file-writing tool denied as well, prepaid AI credits
+  never used. Three limits: a deliberate escape through a local service is not
+  contained (as for Kimi); srt's trustd switch, which agy needs for TLS, is a
+  possible exfiltration path by srt's own documentation; and srt's
+  pseudo-terminal switch, which agy needs for every command, reaches the user's
+  other open terminals. It sends the code it reads to Google under the user's
+  own account settings. If srt is missing the wrapper refuses; report it and let
+  the user decide, never fall back to a bare `agy -p`, which edits files without
+  asking. A refused tool can make agy exit 0 with no output: the wrapper turns
+  that into a failure, so report the lane as down, never as "no findings". A
+  refusal notice on stderr beside a report means the report may be partial: say
+  so. "play.googleapis.com/log: Forbidden" there is benign: agy's telemetry,
+  which the sandbox blocks. It tees stdout like Kimi.
 - **Claude (OPT-IN — costs Anthropic tokens)**: the wrapper runs headless
   `claude -p` under srt, pinned to the model and effort in `roster.conf`,
   read-only at two layers (tool allowlist + OS boundary; for a repo inside a
