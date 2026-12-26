@@ -144,7 +144,8 @@ clobbering it: fold your content into your fork of `CLAUDE.global.md`
 (replacing the standing rules it carries with your own), then move the old file
 away and link. To keep your own file instead, import the behavior file from it
 with a line such as `@/path/to/skills/AGENT_BEHAVIOR.md` (a space in the path
-needs a backslash before it); doctor then still counts the link as unmet.
+needs a backslash before it). `bin/install` and `bin/doctor` look only for the
+link, so both then keep reporting it as unmet and exit 1.
 
 `CLAUDE.global.md` `@`-imports `AGENT_BEHAVIOR.md`, which delivers the
 behavior file to every session and non-fork subagent, from any entry point.

@@ -15,7 +15,7 @@ promises.
 | --- | --- | --- |
 | [Behavior file](AGENT_BEHAVIOR.md) | One set of working rules for all four harnesses | Loads by itself in every session |
 | [delegate-build](delegate-build/SKILL.md) | Runs a long build: the main session plans and reviews, fresh agents write the code, and models from other vendors review it | `/delegate-build`, or `$delegate-build` in Codex |
-| [copilot-loop](copilot-loop/SKILL.md) | Takes a pull request through GitHub Copilot's review in as few billed rounds as possible | `/copilot-loop`, or ask the agent to handle the Copilot review |
+| [copilot-loop](copilot-loop/SKILL.md) | Takes a pull request through GitHub Copilot's review in as few billed rounds as possible | `/copilot-loop` (`$copilot-loop` in Codex), or ask the agent to handle the Copilot review |
 | [away-mode](away-mode/SKILL.md) | Keeps Claude Code sessions working while you are away, and gives you one list of what it decided and what needs you | Needs [some settings](SETUP.md#optional-away-mode) first, then ask Claude to prepare an absence |
 | [audit-directives](audit-directives/SKILL.md) | Checks the behavior file against the harnesses' own system prompts, and finds rules that are now redundant or in conflict | `/audit-directives` |
 | [Agents](agents) | A builder, a code reviewer, a researcher and a scout, each with its model and effort set in [roster.conf](roster.conf) | The skills call them, and Claude can too |
@@ -30,7 +30,8 @@ promises.
   R. Daneel Olivaw, Asimov's robot, and to follow my habits for shell and git
   commands. To change that first, see [Make it yours](#make-it-yours).
 - **It installs links, not copies.** They point into your clone, so put the
-  clone somewhere permanent.
+  clone somewhere permanent. The one exception is three Codex agent files, which
+  have to be real files.
 
 You need Claude Code, `git` and `bash`. Everything else is optional, and a tool
 you don't have only turns off the part that needs it. The sandboxed review
@@ -44,15 +45,18 @@ lanes run on macOS only.
        cd skills
        bin/install
 
-2. Read the report it ends with. It lists what is installed and what is
-   missing. Unmet optional checks are fine. Only a summary line that counts
-   `REQUIRED unmet` checks means something needs fixing.
+2. Check that it worked: `echo $?` right after it prints `0`. If it prints
+   anything else, look for rows marked `--` in the first part of the output, and
+   for a `REQUIRED unmet` count in the report at the end. The other unmet rows
+   in the report are optional parts you have not set up.
 
 3. Start a new Claude Code session and type `/`. `delegate-build`,
    `copilot-loop`, `away-mode` and `audit-directives` should be in the list.
 
-The installer never replaces a file you already have. You can run it again at
-any time, and `bin/doctor` prints the report without installing anything.
+The installer leaves alone any file it did not create, and you can run it again
+at any time. It does rewrite what it generates: the model and effort lines in
+`agents/*.md`, and the Codex agent files. `bin/doctor` prints the report without
+installing anything.
 
 ### If you already have a `~/.claude/CLAUDE.md`
 
@@ -60,12 +64,13 @@ The installer leaves your file alone, installs everything else, and ends with an
 error, because my behavior file is not loaded. Choose one:
 
 - **Keep your file and add my rules to it.** Put this line in it, with the path
-  to your clone:
+  to your clone and a backslash before any space in that path:
 
       @/path/to/skills/AGENT_BEHAVIOR.md
 
-  The report will keep counting `~/.claude/CLAUDE.md` as unmet, which you can
-  ignore.
+  The installer looks only for the link, so it will keep reporting
+  `~/.claude/CLAUDE.md` as unmet and ending with an error. You can ignore that
+  one.
 - **Use mine.** Move the parts you want to keep into `CLAUDE.global.md` in your
   fork, move your old file away, and run `bin/install` again.
 - **Do without my rules.** The skills still install. `delegate-build` is the one
@@ -86,7 +91,8 @@ These need a setting or another tool. [SETUP.md](SETUP.md) has the steps.
 
 | Part | What it needs |
 | --- | --- |
-| [Review lanes](SETUP.md#optional-delegate-build-review-lanes) for `delegate-build` and `copilot-loop` | For each vendor, its command-line tool and your own account: Codex for GPT, OpenCode for Kimi, Antigravity for Gemini. The Kimi, Gemini and sandboxed Claude lanes also need Anthropic's sandbox runtime. |
+| [Review lanes](SETUP.md#optional-delegate-build-review-lanes) for `delegate-build` and `copilot-loop` | For each vendor, its command-line tool and your own account: Codex for GPT, plus OpenAI's Codex plugin for Claude Code; OpenCode 2 for Kimi; Antigravity for Gemini. The Kimi, Gemini and sandboxed Claude lanes also need Anthropic's sandbox runtime. |
+| `copilot-loop` | The GitHub CLI, `gh` 2.97 or later, logged in, and Copilot code review on your GitHub account |
 | [Away mode](SETUP.md#optional-away-mode) | Hook entries in `settings.json`, and `jq` |
 | [Status line](SETUP.md#optional-status-line) | One entry in `settings.json`, and `node` |
 | [Compaction hook](SETUP.md#context-strategy) | One entry in `settings.json` |
@@ -96,16 +102,27 @@ These need a setting or another tool. [SETUP.md](SETUP.md) has the steps.
     git pull
     bin/install
 
+If you installed with `--codex`, `--opencode`, `--copilot` or `--all`, pass the
+same flag again. Without it, new links for those harnesses are not created.
+
 ### Uninstall
 
-From your clone, list the links that point into it:
+1. If away mode is on in any project, tell a session there "away mode off", so
+   that its scheduled prompts stop.
+2. From your clone, list the links that point into it. Errors about folders you
+   don't have are normal.
 
-    find ~/.claude ~/.codex ~/.config/opencode ~/.copilot ~/.agents -maxdepth 2 -type l -lname "$(pwd -P)/*" 2>/dev/null
+       find ~/.claude ~/.codex ~/.config/opencode ~/.copilot ~/.agents -maxdepth 2 -type l -lname "$(pwd -P)/*"
 
-Then run the same command with `-delete` at the end. If you used `--codex`, also
-delete the three generated files, `delegate-builder.toml`, `researcher.toml` and
-`scout.toml`, from `~/.codex/agents`. Last, remove any status line or hook
-entries you added to `~/.claude/settings.json`.
+   If the list looks right, run it again with `-delete` at the end.
+3. If you used `--codex` or `--all`, list the agent files the installer
+   generated, and delete the ones it names:
+
+       grep -l "Generated by bin/roster-render" ~/.codex/agents/*.toml
+
+4. Remove what you added by hand: the `@` line in your own `CLAUDE.md`, and any
+   status line, hook or away-mode permission entries in your Claude Code
+   settings files.
 
 ## How the main parts work
 
@@ -119,10 +136,12 @@ the review in your main session and gives the coding to fresh agents:
 3. The main session checks the results against the acceptance criteria.
 4. Review lanes read the change. A lane is a reviewer from one model family:
    GPT, Kimi, Gemini (on trial) or, if you ask for it, Claude. Whichever ones
-   you have installed run.
+   you have installed run, except that Codex skips the GPT lane, since its main
+   session is already GPT.
 5. Valid findings are fixed and reviewed again, for at most three cycles.
 
-In Claude Code it needs Fable or Opus as the main model.
+The main model has to be Fable or Opus in Claude Code, and GPT-6 Astra or a newer
+Astra in Codex.
 
 **It costs more than one session working alone.** On a task that fits in one
 session it cost about four times as much for equal quality. On a task that
@@ -151,14 +170,18 @@ Code, Codex and OpenCode, not Copilot CLI.
 
 ### Sandboxing
 
-The review lanes that run without anyone watching are confined by the operating
-system: they can read the repository but not change it, and their network access
-is limited. The GPT lane uses Codex's own sandbox; the Kimi, Gemini and Claude
-lanes use Anthropic's sandbox runtime, and refuse to run without it. Your main
-session and the builder agents are not sandboxed; they run under Claude Code's
-own permission prompts.
-[delegate-build/sandbox/README.md](delegate-build/sandbox/README.md) covers each
-lane, its limits and the reasoning.
+The review lanes run without anyone watching, so the operating system confines
+them: they can read the repository but not change it, and their network access is
+limited. The GPT lane uses Codex's own sandbox. The Kimi, Gemini and Claude lanes
+use Anthropic's sandbox runtime and refuse to run without it; for Claude, Claude
+Code can use its own reviewer agent instead, which is not sandboxed.
+
+In Claude Code, your main session and the builder agents are not sandboxed; they
+run under its permission prompts. In Codex, they run in Codex's sandbox.
+
+There are exceptions and known limits, for instance when the repository is your
+home folder. [delegate-build/sandbox/README.md](delegate-build/sandbox/README.md)
+covers them lane by lane.
 
 ## Make it yours
 
