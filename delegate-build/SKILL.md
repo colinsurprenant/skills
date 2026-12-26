@@ -233,6 +233,8 @@ ask first), or skip the phase.
   a failure, so report the lane as down, never as "no findings". It tees stdout
   like Kimi, and ends the saved report with agy's notices and any failed exit
   status: a refused tool named there means the report may be partial, so say so.
+  A run killed from outside (a timeout, a stopped task) gets no such ending:
+  treat what it saved as partial.
 - **Claude (OPT-IN — costs Anthropic tokens)**: the wrapper runs headless
   `claude -p` under srt, pinned to the model and effort in `roster.conf`,
   read-only at two layers (tool allowlist + OS boundary; for a repo inside a

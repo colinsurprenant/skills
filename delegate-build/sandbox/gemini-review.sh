@@ -129,12 +129,15 @@ fi
 # A refused tool or a failure can leave a partial report, and only stderr says
 # so. Put it in the saved report too, which is what gets read later. Never on
 # stdout: that stays the model's own words, and doctor looks for its answer
-# there. agy's blocked telemetry upload is dropped as noise.
-notes="$(grep '[^[:space:]]' "$err" | grep -v 'play\.googleapis\.com/log' || true)"
+# there. The exit status goes to the report alone, since a caller has it already
+# and doctor would show that line in place of the reason. agy's blocked
+# telemetry upload is dropped as noise, by its exact line.
+notes="$(grep '[^[:space:]]' "$err" | grep -vx 'Post "https://play\.googleapis\.com/log": Forbidden' || true)"
+rm -f -- "$err"
+[ -z "$notes" ] || printf '%s\n' "$notes" >&2
 [ "$rc" -eq 0 ] || notes="${notes:+$notes
 }gemini-review: this run failed, exit status $rc"
 if [ -n "$notes" ]; then
-  printf '%s\n' "$notes" >&2
   printf '\n[gemini-review: a refused tool or a failure named below means the report above may be partial]\n%s\n' "$notes" >> "$report"
 fi
 exit "$rc"
