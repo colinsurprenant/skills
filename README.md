@@ -20,8 +20,9 @@ those are generated copies (Codex refuses symlinked agent files) that reach
 Codex on the next `bin/install`, which refreshes the ones it generated earlier
 when `~/.agents/skills/delegate-build` links into this clone (otherwise it
 touches nothing, and prints one "not refreshed" row if generated files exist).
-The rerun also creates links a pull introduced (and drops the pre-rename
-`opus-build`, `opus-builder` and `opus-reviewer` links if you have them), is
+The rerun also creates links a pull introduced (and drops the old
+`opus-build`, `opus-builder`, `opus-reviewer` and `iterate` links if you have
+them), is
 otherwise a no-op, and ends with the doctor report either way. It exits
 non-zero if a link cannot be created, if the agent render fails, or if a link
 is refused under a harness flag such as `--codex`; otherwise it exits with the
@@ -129,10 +130,6 @@ wrap, runs under Claude Code's own permission checks instead.
   `bin/roster-render --codex <dir>` also generates Codex copies of the
   builder, scout and researcher (not committed; `bin/install --codex`
   installs them; see [SETUP.md](SETUP.md)).
-- **[commands/iterate.md](commands/iterate.md)**: the discovery-driven loop
-  for fuzzy-scope work (frame, build, evaluate, decide). Its premise: in
-  discovery work the spec is an output, written at convergence rather than
-  guessed up front.
 - **[bin/codex-broker-stop](bin/codex-broker-stop)**: stops the Codex broker a
   GPT review lane leaves behind in a worktree (`--gone` for worktrees already
   removed). It leaves alone a broker that has a client connected when it

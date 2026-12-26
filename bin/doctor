@@ -272,19 +272,19 @@ check_link "$HOME/.claude/agents/delegate-builder.md" agents/delegate-builder.md
 check_link "$HOME/.claude/agents/claude-reviewer.md" agents/claude-reviewer.md
 check_link "$HOME/.claude/agents/researcher.md" agents/researcher.md
 check_link "$HOME/.claude/agents/scout.md" agents/scout.md
-check_link "$HOME/.claude/commands/iterate.md" commands/iterate.md
-# Links from before the delegate-build rename. One that still names its old
-# target in this clone is stale: that target is gone, and the link keeps the old
-# name listed. Anything else at those paths is not ours, and bin/install leaves
+# Links to files this clone no longer has: the names from before the
+# delegate-build rename, and the removed iterate command. One that still names
+# its old target in this clone is stale: that target is gone, and the link can
+# keep the old name listed. Anything else at those paths is not ours, and bin/install leaves
 # it alone too. A clean state is one summary row, a stale link is one row each.
 stale=0
-for pair in "${pre_rename_links[@]}"; do
+for pair in "${stale_links[@]}"; do
   old_link="$HOME/.claude/${pair%%:*}"
-  if is_pre_rename_link "$old_link" "${pair#*:}"; then
-    row "${old_link/#$HOME/$tilde}" "$NO" "stale pre-rename link; run bin/install"; miss; stale=1
+  if is_stale_link "$old_link" "${pair#*:}"; then
+    row "${old_link/#$HOME/$tilde}" "$NO" "stale link; run bin/install"; miss; stale=1
   fi
 done
-[ "$stale" = 1 ] || { row "pre-rename links" "$OK" "none"; ok=$((ok+1)); }
+[ "$stale" = 1 ] || { row "stale links" "$OK" "none"; ok=$((ok+1)); }
 required=0
 check_link "$HOME/.codex/AGENTS.md" AGENT_BEHAVIOR.md "optional: Codex CLI behavior file"
 # delegate-build for Codex is the skill link plus the generated agent files,

@@ -88,6 +88,11 @@ yourself:
 
     rm ~/.claude/skills/opus-build ~/.claude/agents/opus-builder.md ~/.claude/agents/opus-reviewer.md
 
+The `iterate` command was removed. After a pull that crosses the removal,
+`bin/install` removes its old link by the same rule; if you linked by hand:
+
+    rm ~/.claude/commands/iterate.md
+
 ## Check what you have
 
     bin/doctor
@@ -112,7 +117,7 @@ required checks, so a Claude-only install exits 0.
 
 ## Required: Claude Code
 
-    mkdir -p ~/.claude/skills ~/.claude/agents ~/.claude/commands ~/.claude/hooks
+    mkdir -p ~/.claude/skills ~/.claude/agents ~/.claude/hooks
     ln -s "$REPO/CLAUDE.global.md"            ~/.claude/CLAUDE.md
     ln -s "$REPO/audit-directives"            ~/.claude/skills/audit-directives
     ln -s "$REPO/delegate-build"              ~/.claude/skills/delegate-build
@@ -120,7 +125,6 @@ required checks, so a Claude-only install exits 0.
     ln -s "$REPO/agents/claude-reviewer.md"   ~/.claude/agents/claude-reviewer.md
     ln -s "$REPO/agents/researcher.md"        ~/.claude/agents/researcher.md
     ln -s "$REPO/agents/scout.md"             ~/.claude/agents/scout.md
-    ln -s "$REPO/commands/iterate.md"         ~/.claude/commands/iterate.md
     ln -s "$REPO/hooks/pre-compact.sh"        ~/.claude/hooks/pre-compact.sh
     ln -s "$REPO/away-mode"                   ~/.claude/skills/away-mode
     ln -s "$REPO/hooks/away-mode.sh"          ~/.claude/hooks/away-mode.sh
