@@ -2,10 +2,10 @@
 
 This repo is a menu, not a bundle. Claude Code plus a handful of symlinks is
 the whole required install; everything else (Codex, OpenCode, Kimi,
-Antigravity, sandboxing, the status line) is optional and independent. A tool
-you don't have retires the one lane that needs it and changes nothing else. A
-few settings ride along with the behavior file, which assumes auto-compaction
-is on as a safety net: see Context strategy below.
+Antigravity, sandboxing, the status line) is optional and installs on its own.
+A tool you don't have retires the one lane that needs it and changes nothing
+else. A few settings ride along with the behavior file, which assumes
+auto-compaction is on as a safety net: see Context strategy below.
 
 Platform note: the sandboxed review lanes use macOS Seatbelt through
 Anthropic's sandbox runtime, so those are macOS only. Every other part of the
@@ -715,9 +715,11 @@ don't run Director).
 This sandbox and the review lanes' own cannot nest. The Kimi, Gemini and Claude
 lanes start `srt` themselves and the GPT lane runs in the Codex plugin's own
 sandbox, and neither can start inside this one. With this setting on,
-delegate-build asks to run each lane's command outside it, where the lane
-confines itself. If you refuse that, or turn such escapes off with
-`allowUnsandboxedCommands: false`, the lanes are down.
+delegate-build asks to run each lane's command outside it, and uses the
+in-session `claude-reviewer` agent for the Claude lane. A lane you refuse is
+skipped, and so is every external lane if you set
+`sandbox.allowUnsandboxedCommands` to `false` without covering the lane commands
+in `excludedCommands`.
 
 ## Harness snapshots
 
