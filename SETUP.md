@@ -715,11 +715,11 @@ don't run Director).
 This sandbox and the review lanes' own cannot nest. The Kimi, Gemini and Claude
 lanes start `srt` themselves and the GPT lane runs in the Codex plugin's own
 sandbox, and neither can start inside this one. With this setting on,
-delegate-build asks to run each lane's command outside it, and uses the
-in-session `claude-reviewer` agent for the Claude lane. A lane you refuse is
+delegate-build asks to run each lane's command outside it. A lane you refuse is
 skipped, and so is every external lane if you set
 `sandbox.allowUnsandboxedCommands` to `false` without covering the lane commands
-in `excludedCommands`.
+in `excludedCommands`. `bin/doctor --deep` starts the Kimi and Gemini lanes, so
+run it from your own terminal: inside this sandbox it reports both as down.
 
 ## Harness snapshots
 

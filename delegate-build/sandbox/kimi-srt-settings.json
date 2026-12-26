@@ -17,6 +17,8 @@
     ],
     "denyWrite": [
       "~/.director",
+      "~/.npm/_logs",
+      "~/.claude/debug",
       "~/.local/state/opencode/service*.json*"
     ]
   },

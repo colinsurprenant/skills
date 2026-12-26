@@ -206,9 +206,13 @@ ask first), or skip the phase.
   lane does not contain a deliberate escape through a local service; the
   OpenCode service password and the Claude Code IDE and Antigravity session
   tokens stay unreadable), repo
-  read-only unless it sits under one of those
-  writable roots (OpenCode's state dirs, `/tmp`, `/private/tmp`,
-  `/private/var/folders`). If srt is missing the wrapper refuses;
+  read-only: every wrapper write-protects the checkout it is started in, temp
+  space included, so start it there. The exception is a checkout that is or
+  holds a folder the lane itself writes to (OpenCode's state dirs, `~/.claude`
+  for Claude; a dotfiles repo in `$HOME` holds both): that folder stays
+  writable, and the wrapper says so on stderr. A wrapper that cannot set the
+  block up exits 70 with the reason, and no review ran. If srt is missing the
+  wrapper refuses;
   report it and let the user decide, never fall back to a bare
   `opencode run`. "Error starting FSEvents stream" is benign sandbox noise.
   On OpenCode 2 a refused permission returns an error to the reviewer and the
@@ -220,8 +224,7 @@ ask first), or skip the phase.
   model from `roster.conf` (the id carries the effort) and runs Google's `agy -p`
   under srt: writes confined to temp space, network to three Google API hosts,
   plus listening on any interface and connecting out to loopback, repo read-only
-  unless it sits in temp space (`/tmp`, `/private/tmp`, `/private/var/folders`),
-  agy's file-writing tool denied as well, prepaid AI credits never used. Three
+  as for Kimi, agy's file-writing tool denied as well, prepaid AI credits never used. Three
   limits: a deliberate escape through a local service is not contained (as for
   Kimi); srt's trustd switch, which agy needs for TLS, is a possible
   exfiltration path by srt's own documentation; and srt's pseudo-terminal
@@ -237,9 +240,9 @@ ask first), or skip the phase.
   treat what it saved as partial.
 - **Claude (OPT-IN — costs Anthropic tokens)**: the wrapper runs headless
   `claude -p` under srt, pinned to the model and effort in `roster.conf`,
-  read-only at two layers (tool allowlist + OS boundary; for a repo inside a
-  path `claude-srt-settings.json` leaves writable, the temp space or
-  `~/.claude` outside its denied subdirs, only the allowlist holds), all MCP
+  read-only at two layers (tool allowlist + OS boundary; when the repo is
+  `~/.claude` itself or holds it, that folder is where the lane keeps its state,
+  so only the allowlist holds there), all MCP
   disabled, the same two-layer Director kill as the Kimi lane. Its rubric is the body of
   `agents/claude-reviewer.md`, and it tees stdout like Kimi. If srt is missing,
   take the in-session fallback the mechanics file names and say so; with none,
