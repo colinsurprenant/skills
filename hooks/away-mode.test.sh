@@ -23,7 +23,7 @@ H=${HOOK:-$dir/away-mode.sh}
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/away-mode-test-XXXXXX")" || exit 1
 tmp="$(CDPATH='' cd -P -- "$tmp" && pwd -P)"
 trap 'rm -rf "$tmp"' EXIT
-unset CLAUDE_PROJECT_DIR
+unset CLAUDE_PROJECT_DIR CLAUDE_CODE_ENTRYPOINT
 mkdir "$tmp/home"
 export HOME="$tmp/home"
 STATE="$HOME/.away-mode"
@@ -287,6 +287,34 @@ is "or with one that only starts the same" "$(json '.decision')" block
 silent "a heartbeat among other timers is one" "$tmp/p" "$(STOP s1 "$OTHER,$BEAT")"
 silent "no list of timers: no block" "$tmp/p" "$(ev Stop s1 ',"stop_hook_active":false')"
 silent "a list that is null: no block" "$tmp/p" "$(ev Stop s1 ',"stop_hook_active":false,"session_crons":null')"
+
+echo "=== a headless run is asked for no heartbeat ==="
+export CLAUDE_CODE_ENTRYPOINT=sdk-cli
+run "$tmp/p" "$(START p1)"
+has "it gets the rules" "1. Never stop on a choice."
+has "and is told that the heartbeat is not for it" "This is a headless run (claude -p)"
+silent "its turn ends without one" "$tmp/p" "$(STOP p1 "")"
+run "$tmp/p" "$(ev PreToolUse p1 ',"tool_name":"AskUserQuestion"')"
+is "the question tool is denied to it all the same" "$(json '.hookSpecificOutput.permissionDecision')" deny
+run "$tmp/p" "$(STOP p2 "")"
+is "one already running when away mode went on gets the rules" "$(json '.decision')" block
+out="$(json '.reason')"
+has "with the same word on the heartbeat" "This is a headless run (claude -p)"
+lacks "and is not told to arm one" "Arm the heartbeat"
+silent "once" "$tmp/p" "$(STOP p2 "")"
+blocks "line, channel, ledger"
+if [ "${#out}" -lt 10000 ]; then pass "every block and that word: ${#out} characters, under 10,000"
+else flunk "every block and that word: ${#out} characters, under 10,000"; fi
+blocks "none"
+# cli is a session at a terminal or in the background, sdk-ts an app's.
+for entry in cli sdk-ts sdk-cli-x ""; do
+  export CLAUDE_CODE_ENTRYPOINT="$entry"
+  run "$tmp/p" "$(STOP s1 "")"
+  is "entry point '$entry': asked for a heartbeat" "$(json '.decision')" block
+  run "$tmp/p" "$(START s1)"
+  lacks "entry point '$entry': no word on headless runs" "headless"
+done
+unset CLAUDE_CODE_ENTRYPOINT
 
 echo "=== the question tool and plan mode are denied ==="
 for tool in AskUserQuestion EnterPlanMode ExitPlanMode; do

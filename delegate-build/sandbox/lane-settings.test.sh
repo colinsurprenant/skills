@@ -49,6 +49,7 @@ repo="$tmp/repo"; new_repo "$repo"; mkdir "$repo/sub"
 git -C "$repo" worktree add -q "$tmp/linked"; mkdir "$tmp/linked/sub"
 new_repo "$tmp/we[i]rd/repo"
 mkdir "$tmp/plain"
+new_repo "$tmp/other"; git -C "$tmp/other" -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m OTHER
 
 added "$repo";        is "repo in temp space" "$got" "$repo,$repo/.git"
 is "everything else in the settings is kept" \
@@ -100,7 +101,10 @@ added "$repo" "$tmp/broken.json";    refused "broken settings: refused" "JSON"
 mkdir "$tmp/bin" "$tmp/nonode" "$tmp/t"
 cat >"$tmp/bin/srt" <<'EOF'
 #!/bin/sh
-echo "srt ran"; echo "settings from $2"; cat "$2"; printf '%s\n' "$4"; exit 7
+echo "srt ran"; echo "settings from $2"; cat "$2"; printf '%s\n' "$4"
+echo "reviewer reads $(git rev-parse --show-toplevel 2>&1), $(git log --format=%s -1 2>&1)"
+echo "git variables:" $(env | sed -n 's/^\(GIT_[A-Z_0-9]*\)=.*/\1/p' | sort)
+exit 7
 EOF
 printf '#!/bin/sh\nexit 0\n' | tee "$tmp/bin/claude" >"$tmp/bin/agy"
 printf '#!/bin/sh\nexit 1\n' >"$tmp/nonode/node"
@@ -114,6 +118,13 @@ for lane in kimi gemini claude; do
   is "$lane wrapper: only the report is left behind" "$(find "$tmp/t" -type f ! -name '*-review-??????')" ""
   out="$(cd "$repo" && PATH="$tmp/nonode:$tmp/bin:$PATH" TMPDIR="$tmp/t" "$w" x 2>/dev/null)"; rc=$?
   is "$lane wrapper: no settings, no review" "$rc:$out" "70:"
+  # As from a git hook of another repo.
+  out="$(cd "$repo" && GIT_DIR="$tmp/other/.git" GIT_WORK_TREE="$tmp/other" GIT_INDEX_FILE="$tmp/other/.git/index" \
+    GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.worktree GIT_CONFIG_VALUE_0="$tmp/other" GIT_DISCOVERY_ACROSS_FILESYSTEM=1 \
+    PATH="$tmp/bin:$PATH" TMPDIR="$tmp/t" "$w" x 2>/dev/null)"
+  has "$lane wrapper: the reviewer reads the repo it is started in" "$out" "reviewer reads $repo, MARKER"
+  is "$lane wrapper: of git's variables only the harmless ones pass" "$(printf '%s\n' "$out" | sed -n 's/^git variables: //p')" \
+    "GIT_CONFIG_GLOBAL GIT_CONFIG_NOSYSTEM GIT_DISCOVERY_ACROSS_FILESYSTEM"
 done
 out="$(cd "$repo" && PATH="$tmp/bin:$PATH" TMPDIR="$tmp/t" "$dir/claude-review.sh" x 2>/dev/null)"
 has "claude wrapper: Claude Code's own sandbox is off in the child" "$out" \

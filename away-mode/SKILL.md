@@ -43,6 +43,7 @@ do it in a terminal on the machine. While they are away it is parked.
   session start and after a compaction, and gives them at its next turn end
   to a session that was already running. It refuses the question tool and
   plan mode, and holds a turn open once when the session has no heartbeat.
+  A headless run (`claude -p`) gets the rules and needs no heartbeat.
 - **The record** is the return list, or the Director log with the `ledger`
   block.
 
