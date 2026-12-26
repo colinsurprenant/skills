@@ -58,6 +58,7 @@ Reviewer portfolio (a set, not a slot; see Selection logic):
 | --- | --- | --- | --- |
 | GPT | `$GPT_REVIEWER_MODEL` @ `$GPT_REVIEWER_EFFORT` | Codex CLI (`/codex:rescue`) | ChatGPT plan |
 | Kimi | `$KIMI_REVIEWER_MODEL` @ `$KIMI_REVIEWER_VARIANT` | opencode + srt sandbox | Moonshot |
+| Gemini (trial) | `$GEMINI_REVIEWER_MODEL` (effort in the id) | Antigravity CLI (`agy`) + srt sandbox | Google AI plan |
 | Claude (opt-in) | `$CLAUDE_REVIEWER_MODEL` @ `$CLAUDE_REVIEWER_EFFORT` | sandboxed claude, or in-session `claude-reviewer` | Anthropic |
 | Escalation | built-in `/code-review` @ `max` (`ultra`: cloud, user-launched) | Claude Code, in session | Anthropic |
 
@@ -67,9 +68,9 @@ lane of the orchestrator's own lineage is opt-in: it adds the least diversity
 to a review of that orchestrator's builders' work, and it bills the same quota
 the orchestrator runs on. From a Codex main loop the own-lineage lane is GPT,
 and it is not offered yet: no sandboxed path to it exists that neither bills
-nor writes a Codex trust entry. Kimi and Claude (opt-in) run from Codex through
-the `delegate-build/sandbox/*.sh` wrappers, escalated because srt cannot start
-inside Codex's sandbox.
+nor writes a Codex trust entry. Kimi, Gemini and Claude (opt-in) run from
+Codex through the `delegate-build/sandbox/*.sh` wrappers, escalated because
+srt cannot start inside Codex's sandbox.
 
 `$KIMI_REVIEWER_VARIANT` is opencode's provider-specific reasoning effort (the
 model's `#variant` suffix in OpenCode 2) and may be empty, which means take the
@@ -86,12 +87,12 @@ substitution trial, measured by rework rate (builder: bounced orders, fix
 cycles) or spot-check pass rate (researcher).
 
 The reviewer portfolio is diversity-driven: its value is that different
-training lineages fail differently. Compose it for lineage coverage at
-bounded cost, not by ranking capability. Current lineages: Anthropic
-(Claude), OpenAI (GPT), Moonshot (Kimi). A candidate lane earns a slot by
-unique catches (accepted findings no other lane caught), not by hit rate
-alone; a lane whose accepted findings duplicate another lane's is redundant
-however accurate it is.
+training lineages fail differently. Compose it for lineage coverage at bounded
+cost, not by ranking capability. Current lineages: Anthropic (Claude), OpenAI
+(GPT), Moonshot (Kimi), and Google (Gemini) on trial since 2026-12-25. A
+candidate lane earns a slot by unique catches (accepted findings no other lane
+caught), not by hit rate alone; a lane whose accepted findings duplicate
+another lane's is redundant however accurate it is.
 
 ## Binding surfaces
 
@@ -124,11 +125,11 @@ Nothing parses `roster.conf` itself: `bin/roster-get` is the one reader every
 consumer goes through (`--file <path>` points it at another roster, for tests),
 so validation, duplicate keys, empty values and error text have a single
 definition and a broken roster fails identically in roster-render, doctor and
-both review wrappers.
+the review wrappers.
 
 Everything else reads `roster.conf` at run time and needs no sync: the
 delegate-build GPT lane resolves it through the skill symlink before dispatching
-`/codex:rescue`, and both `delegate-build/sandbox/*.sh` wrappers read it on every
+`/codex:rescue`, and the `delegate-build/sandbox/*.sh` wrappers read it on every
 invocation. `bin/doctor` reads it too, so doctor itself never names a model.
 Run it after every swap. Prose promises drift; doctor does not.
 

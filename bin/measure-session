@@ -128,7 +128,7 @@ FORWARD_REF = re.compile(r"\b(before|until|once|after|since|waiting|wait|"
 BUILD_SKILLS = ("delegate-build", "opus-build")
 BUILDER_AGENTS = ("delegate-builder", "opus-builder")
 REVIEWER_AGENTS = ("claude-reviewer", "opus-reviewer")
-LANE_WRAPPERS = ("claude-review.sh", "kimi-review.sh",
+LANE_WRAPPERS = ("claude-review.sh", "kimi-review.sh", "gemini-review.sh",
                  "opus-review.sh", "k3-review.sh")
 PLAN_AGENTS = ("scout", "Explore", "general-purpose", "Plan")
 READ_ONLY_CMDS = {"cat", "sed", "grep", "rg", "ls", "head", "tail", "find",
@@ -1095,7 +1095,9 @@ def selftest():
         "old lane wrapper": lane_launch("~/s/opus-review.sh 'p'", {}),
         "claude lane wrapper": lane_launch("cd r; ~/s/claude-review.sh 'p; q'", {}),
         "kimi lane wrapper": lane_launch("cd r; ~/s/kimi-review.sh 'p; q'", {}),
+        "gemini lane wrapper": lane_launch("cd r; ~/s/gemini-review.sh 'p; q'", {}),
         "new report read": not lane_launch("cat /tmp/kimi-review-abc", {}) and
+        not lane_launch("cat /tmp/gemini-review-abc", {}) and
         not lane_launch("cat /tmp/claude-review-abc", {}),
         "lane wrapper opens lane": [f[1:] for f in signals(
             "Bash", command="~/s/kimi-review.sh 'p'")] == [("lane", "review wrapper")],

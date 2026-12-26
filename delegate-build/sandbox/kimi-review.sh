@@ -15,11 +15,12 @@
 # reviewer can reach every local service. What holds mechanically is the
 # filesystem and egress boundary, which keeps an unattended reviewer off the
 # tree under review; containing a deliberate escape through a local service
-# is the container work's job, not this lane's. The settings close the two
-# known routes to an unsandboxed agent: the OpenCode service password
+# is the container work's job, not this lane's. The settings close the
+# three known routes to an unsandboxed agent: the OpenCode service password
 # (service*.json*, writes denied too, since a rename inside its writable dir
-# would carry it past the read deny) and the Claude Code IDE tokens
-# (~/.claude/ide).
+# would carry it past the read deny), the Claude Code IDE tokens
+# (~/.claude/ide) and the token of a running Antigravity CLI session
+# (~/.gemini/antigravity-cli/daemon).
 # The lane is named for the model family; the pinned model and the provider
 # path behind it are roster.conf's to change.
 set -euo pipefail

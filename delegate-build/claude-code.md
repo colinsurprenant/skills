@@ -70,6 +70,18 @@ The lane of this loop's own lineage is the Claude lane, opt-in through the
 Claude bullet below. With no external lane available, the in-session fallback
 is the `claude-reviewer` agent.
 
+Each external lane brings its own Seatbelt sandbox, which cannot start inside
+Claude Code's Bash sandbox (`sandbox.enabled`, off by default): srt exits 1 with
+`listen EPERM`, and Codex's sandboxed commands exit 71. With that setting on,
+unless `sandbox.excludedCommands` already covers the command, run each lane's
+Bash call, and the GPT lane's broker stop, with `dangerouslyDisableSandbox:
+true`, and say why. The rescue agent makes the GPT lane's call, so ask for it in
+the request (untested). A refused lane call is a lane skip of kind "denied";
+never run a wrapper's CLI without srt instead. A refused broker stop leaves the
+finished review valid: report that the broker may still be up. With that setting
+on, the Claude lane is the in-session `claude-reviewer` agent, and you say so:
+the wrapper's own `claude -p` reads the same setting and would try to nest again.
+
 - **GPT (via Codex)**: `/codex:rescue` with a review request naming the base and
   head (ChatGPT plan billing). Frame it as review-only, "report findings; do not
   modify files": the rescue agent is fix-capable and edits unless told not to.
@@ -92,7 +104,7 @@ is the `claude-reviewer` agent.
   kill costs nothing. The kill is prompt-enforced because the plugin owns the
   spawn: tell the rescue agent to prefix the runtime invocation with
   `DIRECTOR_DISABLE=1 DIRECTOR_BIN=/dev/null`, the same two-layer Director
-  kill as the Kimi and Claude wrappers (`DIRECTOR_DISABLE` makes every
+  kill as the sandboxed lane wrappers (`DIRECTOR_DISABLE` makes every
   `director _hook` a no-op, and every hook shim honors `DIRECTOR_BIN`), and
   include in the request: "Never run the `director` CLI or any other
   state-writing command; deliver your complete findings as your final
@@ -114,6 +126,9 @@ is the `claude-reviewer` agent.
 - **Kimi (via OpenCode)**: via Bash with `run_in_background` (or a long
   explicit timeout),
   `~/.claude/skills/delegate-build/sandbox/kimi-review.sh "<review prompt naming
+  the base and head>"`.
+- **Gemini (via Antigravity)**: the same way,
+  `~/.claude/skills/delegate-build/sandbox/gemini-review.sh "<review prompt naming
   the base and head>"`.
 - **Claude (OPT-IN — costs Anthropic tokens)**: via Bash with
   `run_in_background` (or a long explicit timeout),
