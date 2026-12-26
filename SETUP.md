@@ -489,7 +489,7 @@ running when the entries went in all the same: whether `/plan` goes through
   went on, at the end of its next turn. After that it blocks a turn from
   ending, once, when the session has no away heartbeat among its scheduled
   tasks. It reads those from a list Claude Code sends, and does not block when
-  the list is missing.
+  the list is missing, or in a headless `claude -p` run.
 
 The hook needs `jq`. Without it, it loads no rules and guards nothing, and
 says so in the session.
@@ -633,10 +633,14 @@ the `Stop` entry catches a session that did not. In one drill on Claude Code
 from `SubagentStart` and no `SessionStart` ran for it. Each of these is one run
 on one version.
 
-One rough edge: a headless `claude -p` run started inside a project that is
-away gets the rules too, and its turn end is blocked once like any other,
-which usually costs that run one extra turn. A run that returns structured
-output ends anyway.
+A headless `claude -p` run started inside a project that is away gets the
+rules too, with a line saying that the heartbeat is not for it, and its turn
+ends as usual. The hook knows such a run by `CLAUDE_CODE_ENTRYPOINT`, which
+Claude Code sets to `sdk-cli` for it. I saw that on 2.1.358, and the docs do
+not describe the variable. Should it change, the run is blocked once at its
+turn end like any other, and can end on a message about the heartbeat instead
+of its answer: before this exception one run of a one-line question took nine
+turns and did.
 
 ### Not in this version
 

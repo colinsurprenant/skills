@@ -31,7 +31,7 @@
 #   PreToolUse     denies the question tool and plan mode
 #   Stop           gives the rules to a session that was already running when
 #                  away mode went on, and blocks a turn end once when the
-#                  session has no heartbeat
+#                  session has no heartbeat, unless it is a headless run
 
 # Not to be set from outside: a project's own settings can set variables, and
 # one that named this folder would let a repository bring an absence file.
@@ -59,6 +59,15 @@ skill="$(CDPATH='' cd -P -- "$(dirname "$self")/../away-mode" 2>/dev/null && pwd
 # How a session is told to run this script: spelled the way a permission rule
 # in SETUP.md matches it.
 me="~/.claude/hooks/away-mode.sh"
+
+# A headless run (`claude -p`) is over when its work is, so there is nothing for
+# a heartbeat to bring back. No hook input says that a run is one. This variable
+# does, which Claude Code sets for its hooks and shells: `sdk-cli` in such a run,
+# also in one started from another session, and `cli` in a session at a terminal
+# or in the background (seen on 2.1.358; the docs name the values, not the
+# variable). With any other value, or none, a heartbeat is asked for.
+headless=""
+[ "${CLAUDE_CODE_ENTRYPOINT:-}" = sdk-cli ] && headless=1
 
 die() { echo "away-mode: $*" >&2; exit 1; }
 usable() { [ -f "$1" ] && [ -s "$1" ] && [ -r "$1" ]; }
@@ -174,6 +183,10 @@ rules_text() {
   if printf '%s' "$blocks" | tr ' ' '\n' | grep . | grep -q -v -x -e line -e channel -e ledger -e none; then
     echo
     echo "away-mode hook: the absence file's Blocks line names something other than line, channel and ledger. Nothing was loaded for it."
+  fi
+  if [ -n "$headless" ]; then
+    echo
+    echo "This is a headless run (claude -p), over when its work is. The heartbeat of rule 8 and the timers of rule 9 are not for it: arm none. The other rules hold."
   fi
 }
 
@@ -295,6 +308,8 @@ fields="$(printf '%s' "$input" | jq -r --arg key "$key" '
     (.agent_id != null)
   ] | map(tostring) | join("\u001f")' 2>/dev/null)"
 IFS="$sep" read -r event tool session active heartbeats in_agent <<< "$fields"
+# Not 0, so nothing below asks a headless run for one.
+[ -z "$headless" ] || heartbeats=headless
 
 # A session that has the rules leaves its mark in the absence's own folder, so
 # the marks end with the absence.
