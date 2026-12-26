@@ -38,6 +38,15 @@
 #     deliberate escape through a local service is not contained.
 set -euo pipefail
 
+# No inherited GIT_DIR or the like may send the reviewer's git to another repo
+# (see kimi-review.sh).
+for v in ${!GIT_@}; do
+  case "$v" in
+    GIT_CONFIG_GLOBAL|GIT_CONFIG_SYSTEM|GIT_CONFIG_NOSYSTEM|GIT_EXEC_PATH|GIT_DISCOVERY_ACROSS_FILESYSTEM) ;;
+    *) unset "$v" ;;
+  esac
+done
+
 dry_run=""
 if [ "${1-}" = "--dry-run" ]; then dry_run=1; shift; fi
 

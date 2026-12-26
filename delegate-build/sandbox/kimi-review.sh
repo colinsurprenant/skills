@@ -25,6 +25,17 @@
 # path behind it are roster.conf's to change.
 set -euo pipefail
 
+# The reviewer's git has to read the checkout this is started in, the one that
+# gets the write block below. A caller's GIT_DIR (a git hook sets one) would send
+# it to another repo, so every GIT_ variable goes but those that say where git's
+# configuration and programs are and whether it looks past a mount point.
+for v in ${!GIT_@}; do
+  case "$v" in
+    GIT_CONFIG_GLOBAL|GIT_CONFIG_SYSTEM|GIT_CONFIG_NOSYSTEM|GIT_EXEC_PATH|GIT_DISCOVERY_ACROSS_FILESYSTEM) ;;
+    *) unset "$v" ;;
+  esac
+done
+
 dry_run=""
 if [ "${1-}" = "--dry-run" ]; then dry_run=1; shift; fi
 
