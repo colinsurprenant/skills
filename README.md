@@ -172,8 +172,9 @@ and supervision rather than model goodwill:
 - The **Gemini reviewer**, Google's Antigravity CLI running headless, is wrapped
   the same way by
   [delegate-build/sandbox/gemini-review.sh](delegate-build/sandbox/gemini-review.sh):
-  writes confined to one folder of that CLI's state dir and temp space, outbound
-  network confined to three Google API hosts and loopback, and the CLI's own
+  writes confined to temp space, outbound network confined to three Google API
+  hosts and loopback (with listening on any interface, which `srt` opens
+  together with loopback, as it does for Kimi), and the CLI's own
   file-writing tool denied. It needs two `srt` switches the other lanes do not:
   access to macOS's trust service, which `srt` documents as a possible
   exfiltration path, and pseudo-terminals, a rule that also reaches your other

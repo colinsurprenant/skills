@@ -130,15 +130,15 @@ run_limited() {
 
 # probe_error_line <file>…: the first line worth showing from a failed probe:
 # ANSI stripped, blanks dropped, the wrapper's own banner, opencode's benign
-# "Error starting FSEvents stream" and agy's log lines and blocked telemetry
-# (SKILL.md) skipped, then the first line that
+# "Error starting FSEvents stream" (SKILL.md) and agy's blocked telemetry upload
+# skipped, then the first line that
 # reads like an error, else the last line left, else "no output". An error that
 # opens a JSON object ("Error: {") takes its next few lines too, joined.
 probe_error_line() {
   local esc line
   esc="$(printf '\033')"
   line="$(cat -- "$@" 2>/dev/null | sed "s/${esc}\[[0-9;?]*[A-Za-z]//g" | tr -d '\r' \
-    | grep -Ev '^[[:space:]]*$|^(kimi|gemini)-review: tee|^> |FSEvents|^[IWEF][0-9]{4} |play\.googleapis\.com/log' \
+    | grep -Ev '^[[:space:]]*$|^(kimi|gemini)-review: tee|^> |FSEvents|play\.googleapis\.com/log' \
     | awk '
         !found && tolower($0) ~ /error|fail|fatal|panic|exception|denied|refused|abort|crash|unauthori|not found|invalid/ {
           found = 1; msg = $0; if ($0 ~ /[{[][[:space:]]*$/) more = 5; next }

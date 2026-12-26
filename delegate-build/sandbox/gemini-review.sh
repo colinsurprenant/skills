@@ -2,10 +2,9 @@
 # Sandboxed Gemini review lane for delegate-build Phase 4.
 # Wraps Google's Antigravity CLI, `agy -p` (model pinned from roster.conf), in
 # srt (@anthropic-ai/sandbox-runtime), mirroring kimi-review.sh: the repo is
-# readable but not writable unless it sits under a writable root, writes are
-# confined to one folder of agy's state dir + temp space, outbound network to
-# the three Google hosts agy needs (model API, token refresh, sign-in check)
-# and loopback.
+# readable but not writable unless it sits in temp space, the only writable
+# root, and outbound network is confined to the three Google hosts agy needs
+# (model API, token refresh, sign-in check) and loopback.
 # It runs the unmodified agy binary because that is what Antigravity's terms
 # allow: agy may be called headless from another harness, while its login may
 # not be used inside a third-party client such as OpenCode.
@@ -17,12 +16,12 @@
 # exit 0 and an empty report (see the check at the end).
 #
 # What the srt settings carry, and why:
-#   allowWrite on ~/.gemini/antigravity-cli/brain only: agy saves long command
-#     output there for the model to read back. The rest of the state dir holds
-#     its settings, helper programs (bin/), skills and other sessions'
-#     conversations, which steer or run in later, unsandboxed sessions. agy
-#     logs that it cannot save the conversation or a refreshed token and works
-#     on.
+#   no write access to agy's state dir (~/.gemini/antigravity-cli): it holds
+#     settings, helper programs, skills and every session's transcripts and
+#     plans, which steer or run in later, unsandboxed sessions. agy works
+#     without it: the conversation and a refreshed token are not saved, and
+#     long command output is cut with no saved copy, which the preamble tells
+#     the reviewer.
 #   denyRead on agy's daemon dir: the port and token of any agy session running
 #     outside this sandbox.
 #   enableWeakerNetworkIsolation: agy is a Go program and verifies TLS through
@@ -75,8 +74,9 @@ gemini_model="$("$reader" GEMINI_REVIEWER_MODEL)" || exit 78
 # separate session-coordination CLI, not part of this repo; without it both
 # cost nothing. The skills sentence is there because agy loads ~/.agents/skills,
 # delegate-build included.
-preamble="You run READ-ONLY under an OS sandbox: any write outside temp space \
-and your own state folder is mechanically rejected. Never run the 'director' CLI or any other \
+preamble="You run READ-ONLY under an OS sandbox: any file write outside temp \
+space is mechanically rejected. Long command output is cut, so read a big diff \
+file by file. Never run the 'director' CLI or any other \
 state-writing command. Do the review yourself: load no skill and start no \
 subagent. Print your complete verdict as your final message — the session that \
 launched you records it."
@@ -92,31 +92,46 @@ export GEMINI_REVIEW_PROMPT="$preamble $1"
 #   tools allowed here.
 # useG1Credits false: past the plan's quota the lane stops instead of spending
 #   the user's prepaid AI credits.
+# --log-file: agy cannot write its own log folder here and would print the log on
+#   stderr, over the one notice there that matters (see the end).
 # enableTerminalSandbox false: agy's own sandbox is sandbox-exec too, and that
 #   cannot nest inside srt.
 # --settings applies to this run only; agy never saves it.
 agy_settings='{"agentMode":"","toolPermission":"request-review","useG1Credits":false,"enableTerminalSandbox":false,"permissions":{"allow":["command(*)","read_file(*)"],"deny":["write_file(*)"]}}'
 
-# \$GEMINI_REVIEW_PROMPT is escaped so the INNER shell expands it, not this one.
-cmd="DIRECTOR_DISABLE=1 DIRECTOR_BIN=/dev/null agy --no-server --model $(printf '%q' "$gemini_model") --settings '$agy_settings' -p \"\$GEMINI_REVIEW_PROMPT\""
+# \$GEMINI_REVIEW_PROMPT and \$GEMINI_REVIEW_LOG are escaped so the INNER shell
+# expands them, not this one.
+cmd="DIRECTOR_DISABLE=1 DIRECTOR_BIN=/dev/null agy --no-server --model $(printf '%q' "$gemini_model") --settings '$agy_settings' --log-file \"\$GEMINI_REVIEW_LOG\" -p \"\$GEMINI_REVIEW_PROMPT\""
 
 if [ -n "$dry_run" ]; then
   printf '%s\n' "$cmd"
   exit 0
 fi
 
-# mktemp, not a hand-built name (see kimi-review.sh).
-report="$(mktemp "${TMPDIR:-/tmp}/gemini-review-XXXXXX")"
+# mktemp, not a hand-built name (see kimi-review.sh). A directory, because three
+# files go in it: the report, agy's stderr and agy's log.
+out="$(mktemp -d "${TMPDIR:-/tmp}/gemini-review-XXXXXX")"
+report="$out/report.md"
+export GEMINI_REVIEW_LOG="$out/agy.log"
 echo "gemini-review: tee'ing report to $report" >&2
 
-# No exec: the pipeline needs this shell. pipefail propagates srt's status, and
-# set -e ends the script on it.
-srt --settings "$dir/gemini-srt-settings.json" -c "$cmd" < /dev/null | tee "$report"
+# No exec: the pipeline needs this shell. pipefail propagates srt's status.
+rc=0
+srt --settings "$dir/gemini-srt-settings.json" -c "$cmd" < /dev/null 2> "$out/stderr.txt" | tee "$report" || rc=$?
+cat "$out/stderr.txt" >&2
+[ "$rc" -eq 0 ] || exit "$rc"
 
 # agy can exit 0 with nothing on stdout when a tool it needed was refused. An
-# empty report must never read as a clean review. A refusal can also leave a
-# partial report, which this check passes: agy names the refused tool on stderr.
+# empty report must never read as a clean review.
 grep -q '[^[:space:]]' "$report" || {
   echo "gemini-review: agy exited 0 but wrote no report; this is a failed run, not a clean review (its reason is above)" >&2
   exit 1
 }
+
+# A refusal beside a non-empty report would mean a partial review, and agy says
+# so on stderr only. Carry whatever is there into the report, which is what gets
+# read. Its blocked telemetry upload is not news.
+notice="$(grep '[^[:space:]]' "$out/stderr.txt" | grep -v 'play\.googleapis\.com/log' || true)"
+if [ -n "$notice" ]; then
+  printf '\n[gemini-review: agy wrote the following to stderr. If it names a refused tool, this report may be partial.]\n%s\n' "$notice" | tee -a "$report"
+fi

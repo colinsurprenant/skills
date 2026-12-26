@@ -8,7 +8,6 @@
       "~/.gemini/antigravity-cli/daemon"
     ],
     "allowWrite": [
-      "~/.gemini/antigravity-cli/brain",
       "/tmp",
       "/private/tmp",
       "/private/var/folders"
