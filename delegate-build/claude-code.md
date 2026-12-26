@@ -78,9 +78,9 @@ Bash call, and the GPT lane's broker stop, with `dangerouslyDisableSandbox:
 true`, and say why. The rescue agent makes the GPT lane's call, so ask for it in
 the request (untested). A refused lane call is a lane skip of kind "denied";
 never run a wrapper's CLI without srt instead. A refused broker stop leaves the
-finished review valid: report that the broker may still be up. With that setting
-on, the Claude lane is the in-session `claude-reviewer` agent, and you say so:
-the wrapper's own `claude -p` reads the same setting and would try to nest again.
+finished review valid: report that the broker may still be up. The Claude
+wrapper turns the setting off for its own `claude -p`, which would otherwise try
+to nest again inside srt.
 
 - **GPT (via Codex)**: `/codex:rescue` with a review request naming the base and
   head (ChatGPT plan billing). Frame it as review-only, "report findings; do not

@@ -2,9 +2,10 @@
 # Sandboxed Gemini review lane for delegate-build Phase 4.
 # Wraps Google's Antigravity CLI, `agy -p` (model pinned from roster.conf), in
 # srt (@anthropic-ai/sandbox-runtime), mirroring kimi-review.sh: the repo is
-# readable but not writable unless it sits in temp space, the only writable
-# root, and outbound network is confined to the three Google hosts agy needs
-# (model API, token refresh, sign-in check) and loopback.
+# readable but not writable, a checkout in temp space included (lane-settings.mjs,
+# which names the one exception); temp space is the only writable root; outbound
+# network is confined to the three Google hosts agy needs (model API, token
+# refresh, sign-in check) and loopback.
 # It runs the unmodified agy binary because that is what Antigravity's terms
 # allow: agy may be called headless from another harness, while its login may
 # not be used inside a third-party client such as OpenCode.
@@ -76,8 +77,8 @@ gemini_model="$("$reader" GEMINI_REVIEWER_MODEL)" || exit 78
 # separate session-coordination CLI, not part of this repo; without it both
 # cost nothing. The skills sentence is there because agy loads ~/.agents/skills,
 # delegate-build included.
-preamble="You run READ-ONLY under an OS sandbox: any file write outside temp \
-space is mechanically rejected. Command output past about 10 KB is cut in the \
+preamble="You run READ-ONLY under an OS sandbox. Do not write to the repo or \
+anywhere outside temp space: almost every such write is mechanically rejected. Command output past about 10 KB is cut in the \
 middle. Read a big diff file by file, and a file whose own diff is longer in \
 pieces (pipe it through sed -n '1,150p', then '151,300p', and so on) until you \
 have seen every line. Never run the 'director' CLI or any other \
@@ -112,6 +113,16 @@ if [ -n "$dry_run" ]; then
   exit 0
 fi
 
+# The checked-in settings plus a write block on the repo under review, which temp
+# space would otherwise leave writable (lane-settings.mjs). No settings, no run.
+settings="$(mktemp "${TMPDIR:-/tmp}/gemini-review-settings-XXXXXX")" || exit 70
+err=""
+trap 'rm -f -- "$settings" "$err"' EXIT
+node "$dir/lane-settings.mjs" "$dir/gemini-srt-settings.json" > "$settings" || {
+  echo "gemini-review: could not build the sandbox settings; no review ran" >&2
+  exit 70
+}
+
 # mktemp, not a hand-built name (see kimi-review.sh).
 report="$(mktemp "${TMPDIR:-/tmp}/gemini-review-XXXXXX")"
 err="$(mktemp "${TMPDIR:-/tmp}/gemini-review-stderr-XXXXXX")"
@@ -119,7 +130,7 @@ echo "gemini-review: tee'ing report to $report" >&2
 
 # No exec: the pipeline needs this shell. pipefail propagates srt's status.
 rc=0
-srt --settings "$dir/gemini-srt-settings.json" -c "$cmd" < /dev/null 2> "$err" | tee "$report" || rc=$?
+srt --settings "$settings" -c "$cmd" < /dev/null 2> "$err" | tee "$report" || rc=$?
 
 # agy can exit 0 with nothing on stdout when a tool it needed was refused. An
 # empty report must never read as a clean review.
@@ -135,7 +146,6 @@ fi
 # and doctor would show that line in place of the reason. agy's blocked
 # telemetry upload is dropped as noise, by its exact line.
 notes="$(grep '[^[:space:]]' "$err" | grep -vx 'Post "https://play\.googleapis\.com/log": Forbidden' || true)"
-rm -f -- "$err"
 [ -z "$notes" ] || printf '%s\n' "$notes" >&2
 [ "$rc" -eq 0 ] || notes="${notes:+$notes
 }gemini-review: this run failed, exit status $rc"

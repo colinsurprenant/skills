@@ -4,8 +4,8 @@
 # (@anthropic-ai/sandbox-runtime):
 # writes are confined to OpenCode's own state dirs + temp space, network to the
 # Kimi API and the model catalogs (models.dev, models.opencode.ai). The repo
-# stays readable but not writable, unless it sits under one of those writable
-# roots (a checkout in temp space is writable) —
+# stays readable but not writable, a checkout in temp space included
+# (lane-settings.mjs, which names the one exception) —
 # OpenCode has no OS-level sandbox of its own, and this lane runs an open-weight
 # model headless, so the boundary must be mechanical, not model judgment.
 # OpenCode 2 runs every session in a server process. --standalone spawns a
@@ -85,10 +85,11 @@ model_arg="$kimi_model${kimi_variant:+#$kimi_variant}"
 # finished review survives a killed run or an orchestrator that dies before
 # recording it — the cheap substitute for the reviewer-side write channel that
 # was considered and rejected.
-preamble="You run READ-ONLY under an OS sandbox: any write outside temp space \
-is mechanically rejected, and a rejected action can kill your process. Never \
-run the 'director' CLI or any other state-writing command. Print your complete \
-verdict as your final message — the session that launched you records it."
+preamble="You run READ-ONLY under an OS sandbox. Do not write to the repo or \
+anywhere outside temp space: almost every such write is mechanically rejected, \
+and a rejected action can kill your process. Never run the 'director' CLI or \
+any other state-writing command. Print your complete verdict as your final \
+message — the session that launched you records it."
 
 # Hand the prompt over the environment rather than inlining it in the command
 # string: `printf %q` switches to ANSI-C $'...' quoting as soon as the text
@@ -117,10 +118,19 @@ if [ -n "$dry_run" ]; then
   exit 0
 fi
 
+# The checked-in settings plus a write block on the repo under review, which temp
+# space would otherwise leave writable (lane-settings.mjs). No settings, no run.
+settings="$(mktemp "${TMPDIR:-/tmp}/kimi-review-settings-XXXXXX")" || exit 70
+trap 'rm -f -- "$settings"' EXIT
+node "$dir/lane-settings.mjs" "$dir/kimi-srt-settings.json" > "$settings" || {
+  echo "kimi-review: could not build the sandbox settings; no review ran" >&2
+  exit 70
+}
+
 # mktemp, not a hand-built name: a predictable path under world-writable /tmp
 # is a symlink-attack target; mktemp creates the file itself, 0600.
 report="$(mktemp "${TMPDIR:-/tmp}/kimi-review-XXXXXX")"
 echo "kimi-review: tee'ing report to $report" >&2
 
 # No exec: the pipeline needs this shell. pipefail propagates srt's status.
-srt --settings "$dir/kimi-srt-settings.json" -c "$cmd" < /dev/null | tee "$report"
+srt --settings "$settings" -c "$cmd" < /dev/null | tee "$report"
