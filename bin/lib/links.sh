@@ -22,23 +22,26 @@ stale_links=(skills/opus-build:opus-build
              agents/opus-reviewer.md:agents/opus-reviewer.md
              commands/iterate.md:commands/iterate.md)
 
-# True if <link> is a symlink naming exactly "$repo/<old target>", the path an
-# earlier install created, and no file is there any more. The target's own
-# directory can be gone too (commands/ held only iterate.md), so what is
-# resolved, physically, is the clone root left once the old target is taken off
-# the end. A link that names anything else (another clone, a file a fork kept)
-# is not ours. A leftover directory at the old target does not count as kept:
-# git leaves one behind when it holds untracked files.
+# True if <link> is a symlink naming "$repo/<old target>", the path an earlier
+# install created, and nothing was kept there. The target is missing, and its
+# directory can be too (commands/ held only iterate.md), so the part of the path
+# that still exists is resolved physically and the missing names are put back
+# after it. A link that names anything else (another clone, a `..` below a
+# missing directory) is not ours, and neither is one whose file or skill folder
+# a fork kept. A leftover folder with no SKILL.md does not count as kept: git
+# leaves one behind when it holds untracked files.
 is_stale_link() { # is_stale_link <link> <repo-relative old target>
-  local t d
+  local t d name missing=""
   [ -L "$1" ] || return 1
   t="$(readlink "$1")"
-  case "$t" in
-    /*) ;;
-    *) d="$(CDPATH='' cd -P -- "$(dirname "$1")" 2>/dev/null && pwd -P)" || return 1
-       t="$d/$t" ;;
-  esac
-  case "$t" in */"$2") ;; *) return 1 ;; esac
-  d="$(CDPATH='' cd -P -- "${t%/"$2"}" 2>/dev/null && pwd -P)" || return 1
-  [ "$d" = "$repo" ] && [ ! -f "$repo/$2" ]
+  case "$t" in /*) ;; *) t="$(dirname "$1")/$t" ;; esac
+  while ! d="$(CDPATH='' cd -P -- "$t" 2>/dev/null && pwd -P)"; do
+    name="$(basename "$t")"; t="$(dirname "$t")"
+    case "$name" in
+      .) ;;
+      ..) return 1 ;;
+      *) missing="/$name$missing" ;;
+    esac
+  done
+  [ "$d$missing" = "$repo/$2" ] && [ ! -f "$repo/$2" ] && [ ! -f "$repo/$2/SKILL.md" ]
 }
