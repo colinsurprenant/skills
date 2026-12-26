@@ -1,272 +1,197 @@
 # skills
 
-My personal coding-agent configuration: Claude Code first, plus Codex CLI,
-OpenCode, and Copilot CLI. The wiring is deliberately simple: a handful of symlinks, created
-by [bin/install](bin/install) and documented in [SETUP.md](SETUP.md), no
-hardcoded paths. The persona is mine: fork and edit.
+My setup for writing software with coding agents. It is built around Claude
+Code, and also supports Codex CLI, OpenCode and GitHub Copilot CLI. It adds a
+shared set of working rules, skills for long builds, pull request review and
+unattended sessions, and code review by models from several vendors.
 
-## Quick start
+It is a personal configuration, published so that you can use it as it is, fork
+it, or take the parts you like. There are no releases and no compatibility
+promises.
 
-    git clone https://github.com/colinsurprenant/skills
-    cd skills
+## What you get
+
+| Part | What it does | How you use it |
+| --- | --- | --- |
+| [Behavior file](AGENT_BEHAVIOR.md) | One set of working rules for all four harnesses | Loads by itself in every session |
+| [delegate-build](delegate-build/SKILL.md) | Runs a long build: the main session plans and reviews, fresh agents write the code, and models from other vendors review it | `/delegate-build`, or `$delegate-build` in Codex |
+| [copilot-loop](copilot-loop/SKILL.md) | Takes a pull request through GitHub Copilot's review in as few billed rounds as possible | `/copilot-loop`, or ask the agent to handle the Copilot review |
+| [away-mode](away-mode/SKILL.md) | Keeps Claude Code sessions working while you are away, and gives you one list of what it decided and what needs you | Needs [some settings](SETUP.md#optional-away-mode) first, then ask Claude to prepare an absence |
+| [audit-directives](audit-directives/SKILL.md) | Checks the behavior file against the harnesses' own system prompts, and finds rules that are now redundant or in conflict | `/audit-directives` |
+| [Agents](agents) | A builder, a code reviewer, a researcher and a scout, each with its model and effort set in [roster.conf](roster.conf) | The skills call them, and Claude can too |
+| [Status line](trim/statusline.js) | Shows how full the context is and, when it can tell, how close a compaction is | Needs [one setting](SETUP.md#optional-status-line) |
+
+## Before you install
+
+- **It applies everywhere.** The installer makes my rules your global
+  `~/.claude/CLAUDE.md`, so they load in every Claude Code session, in every
+  project.
+- **It comes with my persona and preferences.** The agent is told to act as
+  R. Daneel Olivaw, Asimov's robot, and to follow my habits for shell and git
+  commands. To change that first, see [Make it yours](#make-it-yours).
+- **It installs links, not copies.** They point into your clone, so put the
+  clone somewhere permanent.
+
+You need Claude Code, `git` and `bash`. Everything else is optional, and a tool
+you don't have only turns off the part that needs it. The sandboxed review
+lanes run on macOS only.
+
+## Install
+
+1. Clone the repository and run the installer:
+
+       git clone https://github.com/colinsurprenant/skills
+       cd skills
+       bin/install
+
+2. Read the report it ends with. It lists what is installed and what is
+   missing. Unmet optional checks are fine. Only a summary line that counts
+   `REQUIRED unmet` checks means something needs fixing.
+
+3. Start a new Claude Code session and type `/`. `delegate-build`,
+   `copilot-loop`, `away-mode` and `audit-directives` should be in the list.
+
+The installer never replaces a file you already have. You can run it again at
+any time, and `bin/doctor` prints the report without installing anything.
+
+### If you already have a `~/.claude/CLAUDE.md`
+
+The installer leaves your file alone, installs everything else, and ends with an
+error, because my behavior file is not loaded. Choose one:
+
+- **Keep your file and add my rules to it.** Put this line in it, with the path
+  to your clone:
+
+      @/path/to/skills/AGENT_BEHAVIOR.md
+
+  The report will keep counting `~/.claude/CLAUDE.md` as unmet, which you can
+  ignore.
+- **Use mine.** Move the parts you want to keep into `CLAUDE.global.md` in your
+  fork, move your old file away, and run `bin/install` again.
+- **Do without my rules.** The skills still install. `delegate-build` is the one
+  that counts on them: it assumes its builders already follow them.
+
+### Codex, OpenCode and Copilot CLI
+
+    bin/install --codex      # the behavior file, delegate-build and copilot-loop
+    bin/install --opencode   # the behavior file
+    bin/install --copilot    # the behavior file
+    bin/install --all        # all three
+
+Each of these also does the Claude Code install.
+
+### Optional parts
+
+These need a setting or another tool. [SETUP.md](SETUP.md) has the steps.
+
+| Part | What it needs |
+| --- | --- |
+| [Review lanes](SETUP.md#optional-delegate-build-review-lanes) for `delegate-build` and `copilot-loop` | For each vendor, its command-line tool and your own account: Codex for GPT, OpenCode for Kimi, Antigravity for Gemini. The Kimi, Gemini and sandboxed Claude lanes also need Anthropic's sandbox runtime. |
+| [Away mode](SETUP.md#optional-away-mode) | Hook entries in `settings.json`, and `jq` |
+| [Status line](SETUP.md#optional-status-line) | One entry in `settings.json`, and `node` |
+| [Compaction hook](SETUP.md#context-strategy) | One entry in `settings.json` |
+
+### Update
+
+    git pull
     bin/install
 
-That wires Claude Code. Add `--codex`, `--opencode` or `--copilot` for those
-harnesses, or `--all` for all three; [SETUP.md](SETUP.md) has the detail.
+### Uninstall
 
-To update later: `git pull`, then `bin/install` again. Pulled edits to
-skills and agents land live through the symlinks, except the Codex agent files:
-those are generated copies (Codex refuses symlinked agent files) that reach
-Codex on the next `bin/install`, which refreshes the ones it generated earlier
-when `~/.agents/skills/delegate-build` links into this clone (otherwise it
-touches nothing, and prints one "not refreshed" row if generated files exist).
-The rerun also creates links a pull introduced (and drops the old
-`opus-build`, `opus-builder`, `opus-reviewer` and `iterate` links if you have
-them), is
-otherwise a no-op, and ends with the doctor report either way. It exits
-non-zero if a link cannot be created, if the agent render fails, or if a link
-is refused under a harness flag such as `--codex`; otherwise it exits with the
-doctor report's status, so an unmet required check (an existing
-`~/.claude/CLAUDE.md`, say) fails it too.
+From your clone, list the links that point into it:
 
-## What's here
+    find ~/.claude ~/.codex ~/.config/opencode ~/.copilot ~/.agents -maxdepth 2 -type l -lname "$(pwd -P)/*" 2>/dev/null
 
-Three layers: a behavior contract every harness loads, a build workflow
-that decides where work runs, and a little cockpit trim.
+Then run the same command with `-delete` at the end. If you used `--codex`, also
+delete the three generated files, `delegate-builder.toml`, `researcher.toml` and
+`scout.toml`, from `~/.codex/agents`. Last, remove any status line or hook
+entries you added to `~/.claude/settings.json`.
 
-### Behavior: one contract, every harness
+## How the main parts work
 
-The same behavior file reaches Claude Code, Codex CLI, OpenCode, and
-Copilot CLI, and a directive only stays while a harness it reaches doesn't
-already enforce it: a shared one goes only once every harness does.
-Keeping that true takes machinery: harness system prompts change under you,
-so Claude Code's, Codex's and OpenCode's are snapshotted, diffed, and the file
-is audited against them (Copilot CLI's is not).
+### delegate-build
 
-- **[AGENT_BEHAVIOR.md](AGENT_BEHAVIOR.md)**: the behavior file. A routing
-  header keys its sections to the harness and model actually running: a
-  SHARED core everywhere, model sections for Claude Code, a minimal section
-  for harnesses whose own prompts cover less.
-- **[CLAUDE.global.md](CLAUDE.global.md)**: the `~/.claude/CLAUDE.md`
-  target. It carries the `@`-import that delivers the behavior file to
-  Claude Code, plus my own standing preferences (Bash command chaining,
-  network git commands, multi-line bodies passed through files); a fork
-  replaces them with its own. Codex and
-  OpenCode consume the file via `AGENTS.md` symlinks, Copilot CLI via its
-  user-level `copilot-instructions.md`.
-- **[audit-directives/](audit-directives/SKILL.md)**: the audit skill. It
-  snapshots live harness prompts, diffs them against the committed copies,
-  and classifies every directive as absent, duplicate, or conflict, so
-  directives that stop earning their keep get removed instead of rotting.
-- **[harness-snapshots/](harness-snapshots/README.md)**: the committed
-  prompt corpus those audits diff against, with provenance and upstream
-  licenses in its README.
-- **[bin/fetch-harness-prompts](bin/fetch-harness-prompts)**: deterministic
-  snapshot fetcher; a refetch with no upstream change leaves the tree
-  byte-identical.
-- **[hooks/pre-compact.sh](hooks/pre-compact.sh)**: a Claude Code PreCompact
-  hook. It logs each compaction and tells the summary what to keep, so a
-  session that is compacted can carry on. The behavior file treats
-  compaction as the net under a handoff; see Context strategy in
-  [SETUP.md](SETUP.md).
-- **[away-mode/](away-mode/SKILL.md)**: away mode, for Claude Code. A session
-  keeps working while I am away for hours or days: it parks what needs me
-  instead of waiting for it, and hands me one list of defaults and parked
-  items when I am back. The skill holds the procedures, and
-  **[hooks/away-mode.sh](hooks/away-mode.sh)** keeps the state, one folder per
-  project that all its sessions share, gives each session the rules while away
-  mode is on, refuses the question tool and plan mode, and holds a turn open
-  when nothing is set to wake the session.
-  [hooks/away-mode.test.sh](hooks/away-mode.test.sh) runs
-  it in throwaway projects. See Optional: away mode in
-  [SETUP.md](SETUP.md).
+A long build outgrows one context window. `delegate-build` keeps the plan and
+the review in your main session and gives the coding to fresh agents:
 
-### Build workflow: judgment and volume where they belong
+1. The main session settles open questions with you and writes the work orders.
+2. Fresh builder agents carry them out.
+3. The main session checks the results against the acceptance criteria.
+4. Review lanes read the change. A lane is a reviewer from one model family:
+   GPT, Kimi, Gemini (on trial) or, if you ask for it, Claude. Whichever ones
+   you have installed run.
+5. Valid findings are fixed and reviewed again, for at most three cycles.
 
-A long build outgrows one context window, so the build loop is split:
-judgment (planning, review) stays hot on the main loop, implementation
-volume goes to fresh builders at the roster's pinned model and effort, and
-breadth review runs on external harnesses, under OS-level confinement (see
-Sandboxing). The in-session `claude-reviewer` agent, used when no external
-lane is available or in place of an opted-in Claude lane that srt cannot
-wrap, runs under Claude Code's own permission checks instead.
+In Claude Code it needs Fable or Opus as the main model.
 
-- **[delegate-build/](delegate-build/SKILL.md)**: the split build workflow,
-  invoked explicitly for builds that span more than one session. Plan and
-  review on the main loop, build on fresh subagents at the model and effort
-  pinned in roster.conf, breadth-review on whichever external lanes are
-  installed (a GPT lane through Codex, a Kimi lane through OpenCode, a Gemini
-  lane through Antigravity on trial, an opt-in sandboxed Claude lane). Lanes
-  are named by model family, since the model inside a lane and its access path
-  both change. The split buys context continuity, not a token saving: on
-  a one-session task it cost about four times a solo run for equal quality,
-  and on a two-session task 2.8 times, with no clear gain in correctness but
-  much stronger tests (one build each way). A multi-day build has not been
-  measured.
-  SKILL.md is the harness-neutral core (roles, phases, order shape, lane
-  policy); [claude-code.md](delegate-build/claude-code.md) and
-  [codex.md](delegate-build/codex.md) hold each harness's mechanics:
-  dispatch, lane invocation, model gate, approvals. The main loop is Claude
-  Code (`/delegate-build`, which requires Fable or Opus) or Codex
-  (`$delegate-build`), with Codex agents pinned from the `CODEX_*` keys; from
-  Codex the GPT lane is the main loop's own lineage and is not offered.
-  [sandbox/](delegate-build/sandbox/) confines the headless review lanes.
-- **[copilot-loop/](copilot-loop/SKILL.md)**: the PR review loop with GitHub
-  Copilot, run to spend as few billed Copilot rounds as possible. Where lanes
-  are available (Claude Code and Codex), a lane has read every line of the
-  head before the first review; each round is read
-  whole (inline comments and the review body, where a finding on a file
-  Copilot excludes, such as a `bin/` script, has shown up with no inline
-  comment), fixed by class, and checked by a fix review on the no-cost lanes
-  before the next request; a stop rule ends the loop. It reuses
-  delegate-build's lanes and records each PR's round count to the Director
-  log. The data behind it is in
-  [notes/copilot-review-gap-2026-10.md](notes/copilot-review-gap-2026-10.md).
-- **[agents/delegate-builder.md](agents/delegate-builder.md)**,
-  **[agents/claude-reviewer.md](agents/claude-reviewer.md)**,
-  **[agents/researcher.md](agents/researcher.md)** and
-  **[agents/scout.md](agents/scout.md)**: the pinned-model build, review,
-  research and scouting agents it dispatches to.
-  `bin/roster-render --codex <dir>` also generates Codex copies of the
-  builder, scout and researcher (not committed; `bin/install --codex`
-  installs them; see [SETUP.md](SETUP.md)).
-- **[bin/codex-broker-stop](bin/codex-broker-stop)**: stops the Codex broker a
-  GPT review lane leaves behind in a worktree (`--gone` for worktrees already
-  removed). It leaves alone a broker that has a client connected when it
-  checks. macOS only.
-- **[bin/measure-session](bin/measure-session)**: reads a Claude Code session
-  transcript and reports its list-price cost by model, main loop versus
-  subagents (`cost`), or where the main loop's tokens went by phase (`phases`).
+**It costs more than one session working alone.** On a task that fits in one
+session it cost about four times as much for equal quality. On a task that
+spanned two sessions it cost 2.8 times as much, with no clear gain in
+correctness but much stronger tests. That is one build each way, and a build
+lasting several days has not been measured. Use it when a build will not fit in
+one session, not to save money.
 
-### Trim
+### copilot-loop
 
-- **[trim/statusline.js](trim/statusline.js)**: status line script. On a
-  machine that uses away mode it also keeps the account's usage reading, which
-  the away-mode script prints.
-- **[trim/compact-point.js](trim/compact-point.js)**: works out where
-  auto-compaction fires from the environment and the user settings file, and
-  in a session checks that against the percentage Claude Code reports. The
-  status line and `bin/doctor` both read it.
-- **[trim/statusline.test.sh](trim/statusline.test.sh)**: renders the status
-  line against crafted payloads and asserts the colour band, what the bar
-  is measured against and the usage reading it keeps. Run it directly;
-  `STATUSLINE=/path/to/other.js` points it at another build for comparison.
+Copilot bills every review round, and later rounds often find problems in the
+fixes for earlier ones. So the review lanes read the whole change before Copilot
+does, and read every fix before the next round is requested. The loop stops when
+a review raises nothing you accept above low severity, or after three rounds.
+The data behind it is in
+[notes/copilot-review-gap-2026-10.md](notes/copilot-review-gap-2026-10.md).
 
-## Sandboxing
+### The behavior file and its audit
 
-Agents here run under OS-level confinement (macOS Seatbelt), scoped by trust
-and supervision rather than model goodwill:
+[AGENT_BEHAVIOR.md](AGENT_BEHAVIOR.md) has a shared core, plus sections for
+particular harnesses and models. A rule stays only while a harness that reads it
+does not already enforce it. Harness prompts change, so
+[harness-snapshots/](harness-snapshots/README.md) keeps copies of them, and
+`audit-directives` compares the file with the current ones. It covers Claude
+Code, Codex and OpenCode, not Copilot CLI.
 
-- The delegate-build **Kimi reviewer**, an open-weight model running headless
-  through OpenCode (which has no OS sandbox of its own), is wrapped in
-  Anthropic's [`@anthropic-ai/sandbox-runtime`](https://www.npmjs.com/package/@anthropic-ai/sandbox-runtime)
-  by [delegate-build/sandbox/kimi-review.sh](delegate-build/sandbox/kimi-review.sh):
-  repo readable but not writable, writes confined to OpenCode's own state
-  dirs and temp space, network confined to the Kimi API, OpenCode's model
-  catalogs, and loopback (OpenCode 2's local server needs it). Fails closed when srt is missing rather than degrading to an
-  unsandboxed run. A checkout in temp space is protected too: each of the
-  three wrappers adds the repo it starts in to the blocked paths, unless that
-  repo is or holds a folder the lane itself has to write to
-  ([lane-settings.mjs](delegate-build/sandbox/lane-settings.mjs), checked by
-  [lane-settings.test.sh](delegate-build/sandbox/lane-settings.test.sh)).
-- The **Gemini reviewer**, Google's Antigravity CLI running headless, is wrapped
-  the same way by
-  [delegate-build/sandbox/gemini-review.sh](delegate-build/sandbox/gemini-review.sh):
-  writes confined to temp space, outbound network confined to three Google API
-  hosts and loopback (with listening on any interface, which `srt` opens
-  together with loopback, as it does for Kimi), and the CLI's own
-  file-writing tool denied. It needs two `srt` switches the other lanes do not:
-  access to macOS's trust service, which `srt` documents as a possible
-  exfiltration path, and pseudo-terminals, a rule that also reaches your other
-  open terminals. An empty report counts as a failed run, because the CLI can
-  exit 0 with no output when a tool is refused.
-- The **GPT reviewer**, reached through Codex from a Claude Code main loop,
-  runs OS-sandboxed read-only because its request says review-only: the lane
-  is the plugin's `/codex:rescue` command, shipped by OpenAI rather than
-  defined here, whose agent otherwise adds `--write` and runs workspace-write.
-  The plugin's dedicated review commands are user-invocable only, so the skill
-  frames the rescue agent as review-only by prompt. Those defaults are pinned
-  in the delegate-build skill's [claude-code.md](delegate-build/claude-code.md)
-  so a plugin update that widens them gets surfaced, not silently absorbed.
-- The **Claude reviewer** gets the same treatment by
-  [delegate-build/sandbox/claude-review.sh](delegate-build/sandbox/claude-review.sh),
-  which is the standard Phase 4 Claude path. Sandboxing a reviewer while build
-  subagents write files unsandboxed sounds inconsistent, but it is just least
-  privilege: builders need write access to do the job and reviewers never do.
-- From a **Codex** main loop, workers inherit its workspace-write sandbox (Codex
-  cannot give a worker a narrower one), so the scout and researcher are
-  read-only by instruction only. The Kimi, Gemini and Claude wrapper scripts run
-  escalated through Codex's own approval prompt, because srt cannot start
-  inside Codex's own sandbox, and re-confine themselves under srt once outside
-  it.
-- **Everything else** in a Claude Code session, the main loop and the build
-  subagents included, runs with Claude Code's own permission prompts. Its
-  native Bash sandbox is available and documented in [SETUP.md](SETUP.md), but
-  it is opt-in and off in my settings: it trades prompts for a boundary, which
-  pays off only when your work mostly stays inside one.
+### Sandboxing
 
-Each review lane's model and effort is pinned from `roster.conf` at the repo
-root, the one place either is set (ROSTER.md's escalation row, `/code-review`
-at `max`, is not a lane and has no pin). The Kimi, Gemini and Claude wrappers
-read `roster.conf` at launch, and for the GPT lane the main loop reads it
-through `bin/roster-get` before each dispatch. The in-session
-`claude-reviewer` fallback is the exception: it carries rendered pins in its
-frontmatter, which change only when `bin/roster-render` runs.
-[ROSTER.md](ROSTER.md) explains the roles and which key feeds which lane.
+The review lanes that run without anyone watching are confined by the operating
+system: they can read the repository but not change it, and their network access
+is limited. The GPT lane uses Codex's own sandbox; the Kimi, Gemini and Claude
+lanes use Anthropic's sandbox runtime, and refuse to run without it. Your main
+session and the builder agents are not sandboxed; they run under Claude Code's
+own permission prompts.
+[delegate-build/sandbox/README.md](delegate-build/sandbox/README.md) covers each
+lane, its limits and the reasoning.
 
-The premise: a git worktree is merge hygiene, not a security boundary. Any
-agent that runs `npm install` or a test suite executes third-party code with
-your whole account. So the boundary is mechanical wherever a lane runs
-headless or on a model without Claude's safety training; permission prompts
-only govern sessions a human is actually watching. Where a sandbox is on it
-is also an enabler and not only a shield: inside the boundary, commands
-auto-run without permission friction.
+## Make it yours
 
-## Case studies
+Fork the repository, clone your fork, and change these before you install:
 
-The design bets above are cheap to assert and hard to test, so when a
-project ships the opposite bets at scale, the evidence is worth keeping.
+- **The persona:** the `### IDENTITY` section of
+  [AGENT_BEHAVIOR.md](AGENT_BEHAVIOR.md). Nothing else depends on it, so you can
+  rewrite it or delete it. Mine is adapted from Bill Burdick's
+  [zot/humble-master](https://github.com/zot/humble-master) (MIT).
+- **Personal preferences:** everything below the import line in
+  [CLAUDE.global.md](CLAUDE.global.md).
+- **Models and effort:** [roster.conf](roster.conf), the one place they are set.
+  [ROSTER.md](ROSTER.md) explains each role. Run `bin/install` after a change.
 
-- **[notes/roma-case-study.md](notes/roma-case-study.md)**: Sentient's
-  ROMA framework, read against three choices this repo treats as
-  load-bearing: verification wired into the path rather than
-  configured beside it, mechanical drift audits over prose promises, and
-  judgment centralized on one loop rather than distributed through a
-  recursive tree. ROMA shipped the opposite of each; the note records
-  what that looks like, and credits the ideas of theirs that could
-  inspire improvements here.
+## Also in this repository
 
-## Wiring
+- [bin/doctor](bin/doctor): the installation report. `--deep` also sends a real
+  prompt through the Kimi and Gemini lanes.
+- [bin/measure-session](bin/measure-session): what a Claude Code session cost at
+  list prices, and where its tokens went.
+- [bin/codex-broker-stop](bin/codex-broker-stop): stops the Codex background
+  process that a GPT review leaves running in a worktree. macOS only.
+- [hooks/pre-compact.sh](hooks/pre-compact.sh): tells Claude Code what to keep
+  when it compacts a session.
+- [notes/roma-case-study.md](notes/roma-case-study.md): what another agent
+  framework, built on the opposite choices, shows about the ones made here.
 
-See [SETUP.md](SETUP.md): everything is symlinks from harness config
-directories into this clone. Only Claude Code and those symlinks are
-required; every other tool here is optional and retires just the lane that
-needs it. [bin/doctor](bin/doctor) reports what is installed and which lanes
-that leaves live, which is also the fastest way to see what a partial install
-gets you before committing to one.
-
-## Forking
-
-Forking is the distribution model, not a fallback. `bin/install` wires a
-clone and `bin/doctor` referees it, but this is not a package: there are no
-releases and no compatibility promises, and the parts that make it work
-(the persona, ROSTER.md, the preferences in CLAUDE.global.md) are yours to
-own from the first day. Install the machinery, fork the identity.
-
-The identity deserves its own word. The `### IDENTITY` section of
-AGENT_BEHAVIOR.md gives the agent a working persona (R. Daneel Olivaw,
-adapted from Bill Burdick's
-[zot/humble-master](https://github.com/zot/humble-master), MIT) and frames
-the collaboration as a partnership. It is a deliberate personal choice, not
-machinery: nothing else in the repo depends on it, the routing header and
-every skill work with any persona or none, and it is the first thing to
-rewrite in a fork. Keep the structure, replace the voice.
-
-The transferable ideas are the routing header, the audit skill, the
-context-split build workflow, and the roster-verified bindings.
+Some skills also write records to
+[Director](https://github.com/colinsurprenant/director), a separate tool of mine
+that keeps decisions and open work across sessions. They work without it.
 
 ## License
 
-MIT ([LICENSE](LICENSE)). `harness-snapshots/` contains third-party prompt
-text redistributed under upstream licenses; see
+MIT ([LICENSE](LICENSE)). `harness-snapshots/` contains third-party prompt text
+redistributed under upstream licenses; see
 [its README](harness-snapshots/README.md).

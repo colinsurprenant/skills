@@ -142,7 +142,9 @@ Optional: away mode.
 If you already have a `~/.claude/CLAUDE.md`, the first link fails rather than
 clobbering it: fold your content into your fork of `CLAUDE.global.md`
 (replacing the standing rules it carries with your own), then move the old file
-away and link.
+away and link. To keep your own file instead, import the behavior file from it
+with a line such as `@/path/to/skills/AGENT_BEHAVIOR.md` (a space in the path
+needs a backslash before it); doctor then still counts the link as unmet.
 
 `CLAUDE.global.md` `@`-imports `AGENT_BEHAVIOR.md`, which delivers the
 behavior file to every session and non-fork subagent, from any entry point.
