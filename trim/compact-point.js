@@ -1,13 +1,16 @@
 #!/usr/bin/env node
-// Where auto-compaction fires, worked out from the documented settings.
+// Where auto-compaction fires, worked out from the documented settings and,
+// for a running session, checked against what Claude Code itself measures.
 // statusline.js and bin/doctor both go through this file, so the two work the
 // point out the same way. They can still report different points: the status
-// line knows the session's model and its context size, and doctor does not.
+// line knows the session's model, its context size and its usage reading, and
+// doctor does not.
 //
 // Only the user settings file is read (~/.claude/settings.json, or
 // CLAUDE_CONFIG_DIR). Project and managed scopes, the --autocompact flag and
 // a window saved by /autocompact elsewhere are not: a scope that outranks the
-// user file can move the real point without this file knowing.
+// user file can move the real point. A session's reading shows that when it
+// moves the window (see readingWindow); doctor has no reading to go by.
 //
 // Being doctor's one reader of that file, --doctor also reports which hook
 // entries it holds for this repository's two hooks, and one permission key.
@@ -258,19 +261,66 @@ function windowFor(modelId, settings, env) {
   return top ? { window: top, source: 'autoCompactWindow' } : { window: null, source: null };
 }
 
+// A status line reading is { tokens, used, version }: total_input_tokens,
+// used_percentage, and the Claude Code that sent them. With auto-compaction on,
+// the percentage is the tokens' share of the auto-compact window, whichever
+// setting, flag or default that window came from (statusline, "Context window
+// fields"). Before 2.1.336 it was their share of the full window, and says
+// nothing about the other.
+const READING_SINCE = [2, 1, 336];
+// The percentage is a whole number, so the window it gives is good to half a
+// point in `used`: 5% at 10, 1% at 50. Under 10 it is too coarse to show. At
+// 100 the docs do not say whether a larger share is cut off there.
+const READING_MIN_USED = 10;
+
+function readingUsable({ tokens, used, version }) {
+  const v = String(version || '').match(/^(\d+)\.(\d+)\.(\d+)/);
+  if (!v) return false;
+  const at = READING_SINCE.findIndex((n, i) => Number(v[i + 1]) !== n);
+  if (at !== -1 && Number(v[at + 1]) < READING_SINCE[at]) return false;
+  return Number.isFinite(tokens) && tokens > 0 && Number.isFinite(used) && used >= READING_MIN_USED && used < 100;
+}
+
+// Whether a reading can have been measured against this window: the share it
+// makes of it rounds to the percentage. The docs name no rounding; to the
+// nearest is what 2.1.358 does. An exact half passes either way.
+function readingFits(window, { tokens, used }) {
+  return Math.abs((100 * tokens) / window - used) <= 0.5 + 1e-9;
+}
+
+// The window a usable reading was measured against, within its rounding. The
+// model's full window is taken as it is when it fits, which is what a model
+// without a smaller default shows, and it keeps the number from moving with
+// every response.
+function readingWindow(contextWindow, reading) {
+  if (contextWindow && readingFits(contextWindow, reading)) return contextWindow;
+  const window = Math.round((100 * reading.tokens) / reading.used);
+  return contextWindow ? Math.min(window, contextWindow) : window;
+}
+
 // The point for one session. `point` is null when auto-compaction is disabled
-// or no window size applies (none configured, a per-model "auto", or a value
-// that is not a usable size): the caller then measures against the full
-// window. Claude Code then picks a window itself, which this file does not
-// know. Claude Code caps a configured window at the model's context window
+// or no window size is known: the caller then measures against the full
+// window. Claude Code caps a configured window at the model's context window
 // (model-config), and so does this.
-function compactPoint({ settings = readUserSettings(), env = process.env, modelId, contextWindow } = {}) {
+//
+// With a usable reading, the configured window stands when the reading fits
+// it. When it does not fit, or no window size applies (none configured, a
+// per-model "auto", or a value that is not a usable size), the window comes
+// from the reading and `approximate` is true. Without one, the configured
+// window is all there is, and may be none.
+function compactPoint({ settings = readUserSettings(), env = process.env, modelId, contextWindow, reading } = {}) {
   const enabled = autoCompactOn(settings, env);
   const pct = pctOverride(env);
   let { window, source } = windowFor(modelId, settings, env);
   if (window && contextWindow) window = Math.min(window, contextWindow);
+  let approximate = false;
+  if (enabled && reading && readingUsable(reading) && !(window && readingFits(window, reading))) {
+    window = readingWindow(contextWindow, reading);
+    source = 'used_percentage';
+    approximate = true;
+  }
   const point = enabled && window ? pointFor(window, pct) : null;
-  return { enabled, window, source, pct, point };
+  return { enabled, window, source, pct, point, approximate };
 }
 
 module.exports = { HEADROOM_TOKENS, MIN_WINDOW_TOKENS, settingsPath, readUserSettings, nudgeTokens, pctOverride, pointFor, compactPoint };

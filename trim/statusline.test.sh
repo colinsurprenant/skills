@@ -47,8 +47,9 @@ band() {
   esac
 }
 pct() { printf '%s' "$1" | grep -oE '[0-9]+%' | tail -1; }
-# The size in "(used / size context)": what the bar is measured against.
-against() { printf '%s' "$1" | grep -oE '/ [0-9.]+[kM]? context' | grep -oE '[0-9.]+[kM]?' | head -1; }
+# The size in "(used / size context)": what the bar is measured against, with
+# the "~" of one that is approximate.
+against() { printf '%s' "$1" | grep -oE '/ ~?[0-9.]+[kM]? context' | grep -oE '~?[0-9.]+[kM]?' | head -1; }
 
 fail=0
 settings() { printf '%s' "$1" > "$cfg/settings.json"; }
@@ -192,6 +193,63 @@ t "an exact key wins over the canonical one" "$(mid claude-test-1-20261101)" SKU
 settings '{"modelSettings":{"claude-test-1":{"autoCompactWindow":300000},"us.anthropic.claude-test-1-v1:0":{"autoCompactWindow":750000}}}'
 t "a half-stripped key does not: canonical" "$(mid 'us.anthropic.claude-test-1-v1:0[1m]')" SKULL 267k
 settings '{"autoCompactWindow":500000,"modelSettings":{"claude-test-1":{"autoCompactWindow":750000}}}'
+
+# From here on the payload carries what Claude Code sends: its version, the
+# total and its own percentage, which it measures against the auto-compact
+# window it applies.
+V=2.1.358
+r() { # tokens used-percentage [context size] [model id]
+  echo "{\"model\":{\"id\":\"${4:-claude-test-1}\"},\"version\":\"$V\",\"context_window\":{\"total_input_tokens\":$1,\"used_percentage\":$2,\"remaining_percentage\":$((100 - $2)),\"context_window_size\":${3:-1000000},$(u "$1")}}"
+}
+settings '{"autoCompactWindow":750000}'
+echo "=== the harness percentage fits the configured window: that window, exact ==="
+t "351958 at 47%, a live reading" "$(r 351958 47)" RED 717k 49%
+t "341211 at 45%, just under the half" "$(r 341211 45)" RED 717k 48%
+t "86509 at 12%, just over it" "$(r 86509 12)" GREEN 717k 12%
+t "an exact half, rounded up" "$(r 348750 47)" RED 717k 49%
+t "an exact half, rounded down" "$(r 348750 46)" RED 717k 49%
+t "one point further off does not fit" "$(r 351958 48)" RED '~700k' 50%
+t "200k model: the window clamped to it fits" "$(r 91000 46 200000)" GREEN 167k 54%
+
+echo "=== it does not fit: the window it was measured against, approximate ==="
+t "400k window from a scope not read here" "$(r 200000 50)" ORANGE '~367k' 54%
+t "the same at 10%, the lowest used" "$(r 40000 10)" GREEN '~367k' 11%
+t "a larger window than the one configured" "$(r 450000 50)" RED '~867k' 52%
+t "1M: the full window, not 1.01M" "$(r 101000 10)" YELLOW '~967k' 10%
+t "never more than the model's context" "$(r 500000 40)" RED '~967k' 52%
+export CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=60
+t "PCT_OVERRIDE applies to it: 60% of 400k" "$(r 200000 50)" ORANGE '~240k' 83%
+unset CLAUDE_AUTOCOMPACT_PCT_OVERRIDE
+t "current usage absent: the percentage is of it" "$(r 200000 50 | sed 's/"current_usage":{[^}]*}/"current_usage":null/')" ORANGE "" 54%
+
+echo "=== no window configured: the one Claude Code picked, approximate ==="
+settings '{}'
+t "1M model, 400k default" "$(r 200000 50)" ORANGE '~367k' 54%
+t "200k model: its full window" "$(r 90000 45 200000)" GREEN '~167k' 54%
+t "and the number does not move with the rounding" "$(r 91000 46 200000)" GREEN '~167k' 54%
+settings '{"autoCompactWindow":750000,"modelSettings":{"claude-test-1":{"autoCompactWindow":"auto"}}}'
+t "per-model auto" "$(r 200000 50)" ORANGE '~367k' 54%
+t "another model has the configured one" "$(r 375000 50 1000000 claude-other)" RED 717k 52%
+
+echo "=== nothing to derive from: as configured ==="
+settings '{"autoCompactWindow":750000}'
+t "under 10%" "$(r 36000 9)" GREEN 717k 5%
+t "at 100%, which may be cut off" "$(r 800000 100)" SKULL 717k 100%
+t "no tokens yet" "$(r 0 0)" GREEN "" 0%
+t "no percentage" "$(r 200000 50 | sed 's/"used_percentage":50/"used_percentage":null/')" ORANGE 717k 28%
+t "no total" "$(r 200000 50 | sed 's/"total_input_tokens":200000,//')" ORANGE 717k 28%
+t "no version" "$(r 200000 50 | sed "s/\"version\":\"$V\",//")" ORANGE 717k 28%
+V=2.1.335; t "2.1.335: a share of the full window" "$(r 200000 20)" ORANGE 717k 28%
+V=2.0.999; t "2.0.999: older still" "$(r 200000 20)" ORANGE 717k 28%
+V=2.1.336; t "2.1.336: the first to derive from" "$(r 200000 50)" ORANGE '~367k' 54%
+V=2.2.0; t "2.2.0 is newer" "$(r 200000 50)" ORANGE '~367k' 54%
+V=3.0.0; t "and so is 3.0.0" "$(r 200000 50)" ORANGE '~367k' 54%
+V=2.1.358
+settings '{}'
+t "under 10% and none configured: the full window" "$(r 36000 9)" GREEN 1M 4%
+settings '{"autoCompactEnabled":false,"autoCompactWindow":750000}'
+t "auto-compaction off: the full window" "$(r 200000 20)" ORANGE 1M 20%
+t "off, whatever the percentage says" "$(r 200000 50)" ORANGE 1M 20%
 
 # The ordering check restates the formula rather than importing it (statusline.js
 # is a stdin script, not a module), so it would keep passing against a source that
