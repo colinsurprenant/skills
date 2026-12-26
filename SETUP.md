@@ -254,8 +254,9 @@ none is configured, the window is worked out from the percentage instead and
 the size is shown with a `~`, as in `200k / ~367k context`. The percentage is
 a whole number, so such a size is good to about 5% at the start of a session
 and 1% halfway, and it is not used under 10%. Whether auto-compaction is on
-still comes from the environment and the user file alone: if a higher scope
-turns it off, the bar shows a point just under the full window.
+still comes from the environment and the user file alone. If a higher scope
+turns it off, the bar goes by the configured window under 10% and by a point
+just under the full window from there on.
 It also estimates: the Claude Code docs give no rule for where compaction
 fires inside the window, only two examples that both sit about 33K under it,
 and the script subtracts that.

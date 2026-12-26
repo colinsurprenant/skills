@@ -269,8 +269,7 @@ function windowFor(modelId, settings, env) {
 // nothing about the other.
 const READING_SINCE = [2, 1, 336];
 // The percentage is a whole number, so the window it gives is good to half a
-// point in `used`: 5% at 10, 1% at 50. Under 10 it is too coarse to show. At
-// 100 the docs do not say whether a larger share is cut off there.
+// point in `used`: 5% at 10, 1% at 50. Under 10 it is too coarse to show.
 const READING_MIN_USED = 10;
 
 function readingUsable({ tokens, used, version }) {
@@ -278,23 +277,30 @@ function readingUsable({ tokens, used, version }) {
   if (!v) return false;
   const at = READING_SINCE.findIndex((n, i) => Number(v[i + 1]) !== n);
   if (at !== -1 && Number(v[at + 1]) < READING_SINCE[at]) return false;
-  return Number.isFinite(tokens) && tokens > 0 && Number.isFinite(used) && used >= READING_MIN_USED && used < 100;
+  return Number.isFinite(tokens) && tokens > 0 && Number.isFinite(used) && used >= READING_MIN_USED;
 }
 
 // Whether a reading can have been measured against this window: the share it
 // makes of it rounds to the percentage. The docs name no rounding; to the
-// nearest is what 2.1.358 does. An exact half passes either way.
+// nearest is what 2.1.358 does. An exact half passes either way. Nor do they
+// say whether a larger share is cut off at 100, so 100 fits every window that
+// is full or more than full.
 function readingFits(window, { tokens, used }) {
-  return Math.abs((100 * tokens) / window - used) <= 0.5 + 1e-9;
+  const share = (100 * tokens) / window;
+  if (used === 100 && share > 100) return true;
+  return Math.abs(share - used) <= 0.5 + 1e-9;
 }
 
-// The window a usable reading was measured against, within its rounding. The
-// model's full window is taken as it is when it fits, which is what a model
-// without a smaller default shows, and it keeps the number from moving with
-// every response.
+// The window a usable reading was measured against, within its rounding, or at
+// 100 the largest it can be. The model's full window is taken as it is when it
+// fits, which is what a model without a smaller default shows, and it keeps
+// the number from moving with every response. Claude Code applies no window
+// under the documented minimum: a result under it is that minimum when the
+// minimum fits, and otherwise null, the reading being of something else.
 function readingWindow(contextWindow, reading) {
   if (contextWindow && readingFits(contextWindow, reading)) return contextWindow;
   const window = Math.round((100 * reading.tokens) / reading.used);
+  if (window < MIN_WINDOW_TOKENS) return readingFits(MIN_WINDOW_TOKENS, reading) ? MIN_WINDOW_TOKENS : null;
   return contextWindow ? Math.min(window, contextWindow) : window;
 }
 
@@ -306,8 +312,9 @@ function readingWindow(contextWindow, reading) {
 // With a usable reading, the configured window stands when the reading fits
 // it. When it does not fit, or no window size applies (none configured, a
 // per-model "auto", or a value that is not a usable size), the window comes
-// from the reading and `approximate` is true. Without one, the configured
-// window is all there is, and may be none.
+// from the reading and `approximate` is true. Without one, or with one that
+// gives no possible window, the configured window is all there is, and may be
+// none.
 function compactPoint({ settings = readUserSettings(), env = process.env, modelId, contextWindow, reading } = {}) {
   const enabled = autoCompactOn(settings, env);
   const pct = pctOverride(env);
@@ -315,9 +322,12 @@ function compactPoint({ settings = readUserSettings(), env = process.env, modelI
   if (window && contextWindow) window = Math.min(window, contextWindow);
   let approximate = false;
   if (enabled && reading && readingUsable(reading) && !(window && readingFits(window, reading))) {
-    window = readingWindow(contextWindow, reading);
-    source = 'used_percentage';
-    approximate = true;
+    const read = readingWindow(contextWindow, reading);
+    if (read) {
+      window = read;
+      source = 'used_percentage';
+      approximate = true;
+    }
   }
   const point = enabled && window ? pointFor(window, pct) : null;
   return { enabled, window, source, pct, point, approximate };

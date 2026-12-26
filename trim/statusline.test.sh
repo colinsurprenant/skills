@@ -210,6 +210,8 @@ t "an exact half, rounded up" "$(r 348750 47)" RED 717k 49%
 t "an exact half, rounded down" "$(r 348750 46)" RED 717k 49%
 t "one point further off does not fit" "$(r 351958 48)" RED '~700k' 50%
 t "200k model: the window clamped to it fits" "$(r 91000 46 200000)" GREEN 167k 54%
+t "past the window, cut off at 100%" "$(r 800000 100)" SKULL 717k 100%
+t "past the window, not cut off" "$(r 800000 107)" SKULL 717k 100%
 
 echo "=== it does not fit: the window it was measured against, approximate ==="
 t "400k window from a scope not read here" "$(r 200000 50)" ORANGE '~367k' 54%
@@ -217,6 +219,8 @@ t "the same at 10%, the lowest used" "$(r 40000 10)" GREEN '~367k' 11%
 t "a larger window than the one configured" "$(r 450000 50)" RED '~867k' 52%
 t "1M: the full window, not 1.01M" "$(r 101000 10)" YELLOW '~967k' 10%
 t "never more than the model's context" "$(r 500000 40)" RED '~967k' 52%
+t "at 100%: no larger than the tokens in it" "$(r 398000 100)" SKULL '~365k' 100%
+t "within rounding of the 100k minimum: that" "$(r 9600 10)" GREEN '~67k' 14%
 export CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=60
 t "PCT_OVERRIDE applies to it: 60% of 400k" "$(r 200000 50)" ORANGE '~240k' 83%
 unset CLAUDE_AUTOCOMPACT_PCT_OVERRIDE
@@ -230,11 +234,13 @@ t "and the number does not move with the rounding" "$(r 91000 46 200000)" GREEN 
 settings '{"autoCompactWindow":750000,"modelSettings":{"claude-test-1":{"autoCompactWindow":"auto"}}}'
 t "per-model auto" "$(r 200000 50)" ORANGE '~367k' 54%
 t "another model has the configured one" "$(r 375000 50 1000000 claude-other)" RED 717k 52%
+settings '{}'
+t "at 100% the bar stays full, with the skull" "$(r 398000 100)" SKULL '~365k' 100%
 
 echo "=== nothing to derive from: as configured ==="
 settings '{"autoCompactWindow":750000}'
 t "under 10%" "$(r 36000 9)" GREEN 717k 5%
-t "at 100%, which may be cut off" "$(r 800000 100)" SKULL 717k 100%
+t "a window no session can have" "$(r 3000 10)" GREEN 717k 0%
 t "no tokens yet" "$(r 0 0)" GREEN "" 0%
 t "no percentage" "$(r 200000 50 | sed 's/"used_percentage":50/"used_percentage":null/')" ORANGE 717k 28%
 t "no total" "$(r 200000 50 | sed 's/"total_input_tokens":200000,//')" ORANGE 717k 28%
