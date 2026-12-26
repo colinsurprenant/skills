@@ -39,10 +39,10 @@ and supervision rather than model goodwill:
   which is the standard Phase 4 Claude path. Sandboxing a reviewer while build
   subagents write files unsandboxed sounds inconsistent, but it is just least
   privilege: builders need write access to do the job and reviewers never do.
-- From a **Codex** main loop, workers inherit its workspace-write sandbox (Codex
-  cannot give a worker a narrower one), so the scout and researcher are
-  read-only by instruction only. The Kimi, Gemini and Claude wrapper scripts run
-  escalated through Codex's own approval prompt, because srt cannot start
+- From a **Codex** main loop, workers inherit its sandbox, normally
+  workspace-write (Codex cannot give a worker a narrower one), so the scout and
+  researcher are read-only by instruction only. The Kimi, Gemini and Claude
+  wrapper scripts run escalated through Codex's own approval prompt, because srt cannot start
   inside Codex's own sandbox, and re-confine themselves under srt once outside
   it.
 - **Everything else** in a Claude Code session, the main loop and the build

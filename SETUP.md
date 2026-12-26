@@ -76,7 +76,8 @@ pull that introduces a new Claude Code link; with no Codex agent files to
 refresh it is a no-op otherwise, and it ends with the doctor report. A new
 Codex link (such as `~/.agents/skills/copilot-loop`) needs one
 `bin/install --codex`, since a plain run never creates Codex links; until
-then doctor shows it as an unmet optional row.
+then doctor shows it as an unmet optional row. OpenCode and Copilot CLI links
+work the same way, with their own flags.
 
 The build skill and its agents were renamed to model-agnostic names
 (`opus-build` is now `delegate-build`, `opus-builder` is `delegate-builder`,
