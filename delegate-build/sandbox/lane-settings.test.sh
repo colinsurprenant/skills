@@ -10,7 +10,8 @@ for need in node jq git; do
 done
 
 dir="$(CDPATH='' cd -P -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-tmp="$(mktemp -d "${TMPDIR:-/tmp}/lane-settings-test-XXXXXX")" || exit 1
+# In /tmp whatever TMPDIR says: every lane's settings leave it writable.
+tmp="$(mktemp -d /tmp/lane-settings-test-XXXXXX)" || exit 1
 tmp="$(CDPATH='' cd -P -- "$tmp" && pwd -P)"
 trap 'rm -rf "$tmp"' EXIT
 for v in $(compgen -e); do

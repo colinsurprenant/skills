@@ -48,7 +48,7 @@ let dirs = [];
 try {
   dirs = execFileSync(
     'git',
-    ['rev-parse', '--path-format=absolute', '--show-toplevel', '--git-common-dir'],
+    ['rev-parse', '--show-toplevel', '--git-common-dir'],
     { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env },
   ).replace(/\n$/, '').split('\n');
 } catch (e) {
@@ -66,7 +66,8 @@ if (dirs.length && (dirs.length !== 2 || !within(real(dirs[0]), cwd))) {
 }
 
 // The native realpath also restores the on-disk letter case, which Seatbelt
-// compares and a case-insensitive volume does not.
+// compares and a case-insensitive volume does not, and it takes the common .git
+// from the current directory, which git may name it relative to.
 for (const dir of new Set(dirs.map((d) => realpathSync.native(d)))) {
   if (roots.some((r) => within(dir, r))) {
     note(`${dir} is or holds a folder this lane has to write to, so no write block is added`);
