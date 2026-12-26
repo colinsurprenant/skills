@@ -22,6 +22,8 @@
 #     without it: the conversation and a refreshed token are not saved, and
 #     long command output is cut with no saved copy, which the preamble tells
 #     the reviewer.
+#   denyWrite on ~/.npm/_logs and ~/.claude/debug: srt makes both writable by
+#     default.
 #   denyRead on agy's daemon dir: the port and token of any agy session running
 #     outside this sandbox.
 #   enableWeakerNetworkIsolation: agy is a Go program and verifies TLS through
@@ -92,46 +94,47 @@ export GEMINI_REVIEW_PROMPT="$preamble $1"
 #   tools allowed here.
 # useG1Credits false: past the plan's quota the lane stops instead of spending
 #   the user's prepaid AI credits.
-# --log-file: agy cannot write its own log folder here and would print the log on
-#   stderr, over the one notice there that matters (see the end).
+# --log-file /dev/null: agy cannot write its own log folder here and would print
+#   the log on stderr. Without it stderr holds only what matters: refused tools,
+#   sign-in and TLS failures, an unknown model and timeouts all still show there.
 # enableTerminalSandbox false: agy's own sandbox is sandbox-exec too, and that
 #   cannot nest inside srt.
 # --settings applies to this run only; agy never saves it.
 agy_settings='{"agentMode":"","toolPermission":"request-review","useG1Credits":false,"enableTerminalSandbox":false,"permissions":{"allow":["command(*)","read_file(*)"],"deny":["write_file(*)"]}}'
 
-# \$GEMINI_REVIEW_PROMPT and \$GEMINI_REVIEW_LOG are escaped so the INNER shell
-# expands them, not this one.
-cmd="DIRECTOR_DISABLE=1 DIRECTOR_BIN=/dev/null agy --no-server --model $(printf '%q' "$gemini_model") --settings '$agy_settings' --log-file \"\$GEMINI_REVIEW_LOG\" -p \"\$GEMINI_REVIEW_PROMPT\""
+# \$GEMINI_REVIEW_PROMPT is escaped so the INNER shell expands it, not this one.
+cmd="DIRECTOR_DISABLE=1 DIRECTOR_BIN=/dev/null agy --no-server --model $(printf '%q' "$gemini_model") --settings '$agy_settings' --log-file /dev/null -p \"\$GEMINI_REVIEW_PROMPT\""
 
 if [ -n "$dry_run" ]; then
   printf '%s\n' "$cmd"
   exit 0
 fi
 
-# mktemp, not a hand-built name (see kimi-review.sh). A directory, because three
-# files go in it: the report, agy's stderr and agy's log.
-out="$(mktemp -d "${TMPDIR:-/tmp}/gemini-review-XXXXXX")"
-report="$out/report.md"
-export GEMINI_REVIEW_LOG="$out/agy.log"
+# mktemp, not a hand-built name (see kimi-review.sh).
+report="$(mktemp "${TMPDIR:-/tmp}/gemini-review-XXXXXX")"
+err="$(mktemp "${TMPDIR:-/tmp}/gemini-review-stderr-XXXXXX")"
 echo "gemini-review: tee'ing report to $report" >&2
 
 # No exec: the pipeline needs this shell. pipefail propagates srt's status.
 rc=0
-srt --settings "$dir/gemini-srt-settings.json" -c "$cmd" < /dev/null 2> "$out/stderr.txt" | tee "$report" || rc=$?
-cat "$out/stderr.txt" >&2
-[ "$rc" -eq 0 ] || exit "$rc"
+srt --settings "$dir/gemini-srt-settings.json" -c "$cmd" < /dev/null 2> "$err" | tee "$report" || rc=$?
 
 # agy can exit 0 with nothing on stdout when a tool it needed was refused. An
 # empty report must never read as a clean review.
-grep -q '[^[:space:]]' "$report" || {
-  echo "gemini-review: agy exited 0 but wrote no report; this is a failed run, not a clean review (its reason is above)" >&2
-  exit 1
-}
-
-# A refusal beside a non-empty report would mean a partial review, and agy says
-# so on stderr only. Carry whatever is there into the report, which is what gets
-# read. Its blocked telemetry upload is not news.
-notice="$(grep '[^[:space:]]' "$out/stderr.txt" | grep -v 'play\.googleapis\.com/log' || true)"
-if [ -n "$notice" ]; then
-  printf '\n[gemini-review: agy wrote the following to stderr. If it names a refused tool, this report may be partial.]\n%s\n' "$notice" | tee -a "$report"
+if [ "$rc" -eq 0 ] && ! grep -q '[^[:space:]]' "$report"; then
+  echo "gemini-review: agy exited 0 but wrote no report; this is not a clean review" >> "$err"
+  rc=1
 fi
+
+# A refused tool or a failure can leave a partial report, and only stderr says
+# so. Put it in the saved report too, which is what gets read later. Never on
+# stdout: that stays the model's own words, and doctor looks for its answer
+# there. agy's blocked telemetry upload is dropped as noise.
+notes="$(grep '[^[:space:]]' "$err" | grep -v 'play\.googleapis\.com/log' || true)"
+[ "$rc" -eq 0 ] || notes="${notes:+$notes
+}gemini-review: this run failed, exit status $rc"
+if [ -n "$notes" ]; then
+  printf '%s\n' "$notes" >&2
+  printf '\n[gemini-review: a refused tool or a failure named below means the report above may be partial]\n%s\n' "$notes" >> "$report"
+fi
+exit "$rc"

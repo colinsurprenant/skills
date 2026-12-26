@@ -13,7 +13,9 @@
       "/private/var/folders"
     ],
     "denyWrite": [
-      "~/.director"
+      "~/.director",
+      "~/.npm/_logs",
+      "~/.claude/debug"
     ]
   },
   "network": {

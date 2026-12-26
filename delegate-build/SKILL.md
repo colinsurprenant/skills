@@ -231,8 +231,8 @@ ask first), or skip the phase.
   decide, never fall back to a bare `agy -p`, which edits files without asking.
   A refused tool can make agy exit 0 with no output: the wrapper turns that into
   a failure, so report the lane as down, never as "no findings". It tees stdout
-  like Kimi, and appends anything agy put on stderr to the report: a refused
-  tool named there means the report may be partial, so say so.
+  like Kimi, and ends the saved report with agy's notices and any failed exit
+  status: a refused tool named there means the report may be partial, so say so.
 - **Claude (OPT-IN — costs Anthropic tokens)**: the wrapper runs headless
   `claude -p` under srt, pinned to the model and effort in `roster.conf`,
   read-only at two layers (tool allowlist + OS boundary; for a repo inside a
