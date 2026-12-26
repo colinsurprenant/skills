@@ -77,8 +77,10 @@ gemini_model="$("$reader" GEMINI_REVIEWER_MODEL)" || exit 78
 # cost nothing. The skills sentence is there because agy loads ~/.agents/skills,
 # delegate-build included.
 preamble="You run READ-ONLY under an OS sandbox: any file write outside temp \
-space is mechanically rejected. Long command output is cut, so read a big diff \
-file by file. Never run the 'director' CLI or any other \
+space is mechanically rejected. Command output past about 10 KB is cut in the \
+middle. Read a big diff file by file, and a file whose own diff is longer in \
+pieces (pipe it through sed -n '1,150p', then '151,300p', and so on) until you \
+have seen every line. Never run the 'director' CLI or any other \
 state-writing command. Do the review yourself: load no skill and start no \
 subagent. Print your complete verdict as your final message — the session that \
 launched you records it."
