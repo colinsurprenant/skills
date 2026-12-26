@@ -10,7 +10,7 @@
 // Node because srt itself runs on it. Any failure exits non-zero with nothing
 // useful on stdout, and the wrapper then starts no review.
 import { execFileSync } from 'node:child_process';
-import { readFileSync, realpathSync } from 'node:fs';
+import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 
@@ -27,6 +27,7 @@ const real = (p) => {
     return realpathSync.native(p);
   } catch (e) {
     if (e.code !== 'ENOENT') throw e;
+    if (lstatSync(p, { throwIfNoEntry: false })) refuse(`${p} is a link to something that does not exist`);
     return path.join(real(path.dirname(p)), path.basename(p));
   }
 };
@@ -52,9 +53,10 @@ try {
   ).replace(/\n$/, '').split('\n');
 } catch (e) {
   // Only git's own "no repository here" means there is nothing to protect. Any
-  // other failure (unsafe ownership, a broken config) can hide a writable repo.
+  // other failure (unsafe ownership, a broken config) can hide a writable repo,
+  // and can quote a path, so the match is on the start of the message alone.
   const why = (e.stderr || e.message).trim();
-  if (!/^fatal: not a git repository \(or any of the parent directories\)/m.test(why)) refuse(`git could not name the repo here: ${why}`);
+  if (!/^fatal: not a git repository \(or any of the parent directories\)/.test(why)) refuse(`git could not name the repo here: ${why}`);
   note(`no git repo at ${cwd}, so there is nothing to write-protect`);
 }
 // A newline in a path or a core.worktree setting makes the answer name something

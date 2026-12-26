@@ -67,6 +67,11 @@ added "$repo/.git";                  refused "inside .git, no work tree: refused
 # can stop it.
 nl="$tmp/x"$'\n'"y"; new_repo "$nl"; mkdir -p "$tmp/x" "$nl/y/.git"
 added "$nl";                         refused "newline in the path: refused" "does not name"
+# A path that puts git's "no repository" line inside its message about the
+# config, which names the main clone in full when asked from a linked worktree.
+fake="$tmp/z"$'\n'"fatal: not a git repository (or any of the parent directories): .git"$'\n'"z"
+new_repo "$fake"; git -C "$fake" worktree add -q "$tmp/fakelinked"; echo '[' >>"$fake/.git/config"
+added "$tmp/fakelinked";                       refused "a path that imitates git's message: refused" "bad config"
 new_repo "$tmp/moved"; git -C "$tmp/moved" config core.worktree "$tmp/plain"
 added "$tmp/moved";                  refused "core.worktree points elsewhere: refused" "does not name"
 GIT_CEILING_DIRECTORIES="$repo" added "$repo/sub"
@@ -83,6 +88,9 @@ ln -s "$tmp/plain" "$repo/out"
 jq --arg p "$repo/out/missing" '.filesystem.allowWrite += [$p]' "$base" >"$tmp/vialink.json"
 added "$repo" "$tmp/vialink.json"
 is "missing writable folder under a link out of the repo: blocked" "$got" "$repo,$repo/.git"
+ln -s "$tmp/nowhere" "$repo/dangling"
+jq --arg p "$repo/dangling/x" '.filesystem.allowWrite += [$p]' "$base" >"$tmp/dangling.json"
+added "$repo" "$tmp/dangling.json";  refused "writable folder under a dangling link: refused" "does not exist"
 echo '{' >"$tmp/broken.json"
 added "$repo" "$tmp/broken.json";    refused "broken settings: refused" "JSON"
 
@@ -114,8 +122,10 @@ has "claude wrapper: Claude Code's own sandbox is off in the child" "$out" \
 if ! command -v srt >/dev/null 2>&1 || ! srt --settings "$base" -c true >/dev/null 2>&1; then
   echo "(srt cases skipped: srt is missing or cannot start here)"
 else
-  live() { # live <settings>: what a sandboxed shell in the worktree managed to do
-    (cd "$tmp/linked" && srt --settings "$1" -c "
+  # live <settings json>: what a sandboxed shell in the worktree managed to do.
+  # Through a pipe, as in the wrappers.
+  live() {
+    (cd "$tmp/linked" && srt --settings <(printf '%s' "$1") -c "
       git log --format=%s -1
       touch probe && echo wrote-tree
       touch sub/probe && echo wrote-sub
@@ -123,11 +133,11 @@ else
       touch '$tmp/plain/probe' && echo wrote-temp" 2>/dev/null) | tr '\n' ' '
   }
   for lane in kimi gemini claude; do
-    (cd "$tmp/linked" && node "$dir/lane-settings.mjs" "$dir/$lane-srt-settings.json") >"$tmp/live.json"
-    is "$lane sandbox: linked worktree is out of reach" "$(live "$tmp/live.json")" "MARKER wrote-temp "
+    out="$(cd "$tmp/linked" && node "$dir/lane-settings.mjs" "$dir/$lane-srt-settings.json")"
+    is "$lane sandbox: linked worktree is out of reach" "$(live "$out")" "MARKER wrote-temp "
   done
   # Without the block every write goes through, so the cases above prove it.
-  is "control: the same writes without the block" "$(live "$base")" \
+  is "control: the same writes without the block" "$(live "$(cat "$base")")" \
     "MARKER wrote-tree wrote-sub wrote-git wrote-temp "
 fi
 

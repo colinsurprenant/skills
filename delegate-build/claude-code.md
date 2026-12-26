@@ -80,7 +80,9 @@ the request (untested). A refused lane call is a lane skip of kind "denied";
 never run a wrapper's CLI without srt instead. A refused broker stop leaves the
 finished review valid: report that the broker may still be up. The Claude
 wrapper turns the setting off for its own `claude -p`, which would otherwise try
-to nest again inside srt.
+to nest again inside srt. Managed settings outrank that: where they force the
+setting on, the Claude lane is the in-session `claude-reviewer` agent, and you
+say so.
 
 - **GPT (via Codex)**: `/codex:rescue` with a review request naming the base and
   head (ChatGPT plan billing). Frame it as review-only, "report findings; do not
