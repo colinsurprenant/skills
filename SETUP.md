@@ -712,9 +712,12 @@ entry is the backstop for command shapes the plain patterns miss. Grow
 actually hit (`~/.director` is my session-coordination log, drop it if you
 don't run Director).
 
-This is independent of the review-lane sandboxing above. The Kimi, Gemini and
-Claude lanes wrap themselves in `srt` whatever this setting says, and the GPT
-lane runs in the Codex plugin's own sandbox.
+This sandbox and the review lanes' own cannot nest. The Kimi, Gemini and Claude
+lanes start `srt` themselves and the GPT lane runs in the Codex plugin's own
+sandbox, and neither can start inside this one. With this setting on,
+delegate-build asks to run each lane's command outside it, where the lane
+confines itself. If you refuse that, or turn such escapes off with
+`allowUnsandboxedCommands: false`, the lanes are down.
 
 ## Harness snapshots
 

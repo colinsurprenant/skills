@@ -70,6 +70,15 @@ The lane of this loop's own lineage is the Claude lane, opt-in through the
 Claude bullet below. With no external lane available, the in-session fallback
 is the `claude-reviewer` agent.
 
+Every external lane brings its own Seatbelt sandbox, and none can start inside
+another one. So when Claude Code's Bash sandbox is on (`sandbox.enabled`, off by
+default), run each lane's Bash call with `dangerouslyDisableSandbox: true` and
+say why: the lane then confines itself. For the GPT lane the rescue agent makes
+that call, so ask for it in the request (untested). Inside the sandbox srt exits
+1 with `listen EPERM`, and Codex's commands fail with exit 71, so a GPT report
+from there has read nothing. If the escape is refused, the lane is down: report
+it so, and never run a wrapper's CLI without srt instead.
+
 - **GPT (via Codex)**: `/codex:rescue` with a review request naming the base and
   head (ChatGPT plan billing). Frame it as review-only, "report findings; do not
   modify files": the rescue agent is fix-capable and edits unless told not to.
