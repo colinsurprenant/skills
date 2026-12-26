@@ -85,10 +85,11 @@ model_arg="$kimi_model${kimi_variant:+#$kimi_variant}"
 # finished review survives a killed run or an orchestrator that dies before
 # recording it — the cheap substitute for the reviewer-side write channel that
 # was considered and rejected.
-preamble="You run READ-ONLY under an OS sandbox: any write outside temp space \
-is mechanically rejected, and a rejected action can kill your process. Never \
-run the 'director' CLI or any other state-writing command. Print your complete \
-verdict as your final message — the session that launched you records it."
+preamble="You run READ-ONLY under an OS sandbox. Do not write outside temp \
+space: almost every such write is mechanically rejected, and a rejected action \
+can kill your process. Never run the 'director' CLI or any other state-writing \
+command. Print your complete verdict as your final message — the session that \
+launched you records it."
 
 # Hand the prompt over the environment rather than inlining it in the command
 # string: `printf %q` switches to ANSI-C $'...' quoting as soon as the text

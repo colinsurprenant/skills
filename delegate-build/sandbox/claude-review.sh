@@ -85,8 +85,14 @@ rubric="$(awk 'f>1; /^---[[:space:]]*$/{f++}' "$rubric_file")"
 # --model / --effort: pinned from roster.conf rather than inherited from
 #   ~/.claude/settings.json, so the lane's model and reasoning depth don't
 #   silently follow the user's session.
-sandbox_note="You are running under an OS sandbox: any write outside temp space \
-is mechanically rejected, and a rejected action can kill your process."
+# --settings, sandbox.enabled false: Claude Code's own Bash sandbox cannot start
+#   inside srt. With the user's setting on, the reviewer's first git call fails
+#   with `listen EPERM`, and the run can still exit 0. srt is the boundary here.
+#   Applies to this run only.
+sandbox_note="You are running under an OS sandbox. Do not write outside temp \
+space: almost every such write is mechanically rejected, and a rejected action \
+can kill your process."
+claude_settings='{"sandbox":{"enabled":false}}'
 
 # Hand the prompt over the environment rather than inlining it in the command
 # string: `printf %q` switches to ANSI-C $'...' quoting as soon as the text
@@ -103,7 +109,7 @@ $1"
 # \$CLAUDE_REVIEW_PROMPT is escaped so the INNER shell expands it, not this one.
 # Prompt goes right after -p: --allowedTools is variadic and would swallow a
 # trailing positional argument.
-cmd="env -u CLAUDECODE DIRECTOR_DISABLE=1 DIRECTOR_BIN=/dev/null claude -p \"\$CLAUDE_REVIEW_PROMPT\" --model $(printf '%q' "$claude_model") --effort $(printf '%q' "$claude_effort") --strict-mcp-config --allowedTools 'Read,Grep,Glob,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git status:*)'"
+cmd="env -u CLAUDECODE DIRECTOR_DISABLE=1 DIRECTOR_BIN=/dev/null claude -p \"\$CLAUDE_REVIEW_PROMPT\" --model $(printf '%q' "$claude_model") --effort $(printf '%q' "$claude_effort") --settings '$claude_settings' --strict-mcp-config --allowedTools 'Read,Grep,Glob,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git status:*)'"
 
 if [ -n "$dry_run" ]; then
   printf '%s\n' "$cmd"
