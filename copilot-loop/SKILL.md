@@ -18,16 +18,16 @@ where it could be measured, 8 of 12 round-one comments sat on lines written
 by fixes made after the lanes ran. Sources and method:
 `notes/copilot-review-gap-2026-10.md` in this skill's repository.
 
-**Lanes.** How to invoke the GPT, Kimi and Claude review lanes, with their
-pins and confinement, lives in the delegate-build skill's mechanics file for
-your harness: `~/.claude/skills/delegate-build/claude-code.md` in Claude
+**Lanes.** How to invoke the GPT, Kimi, Gemini and Claude review lanes, with
+their pins and confinement, lives in the delegate-build skill's mechanics file
+for your harness: `~/.claude/skills/delegate-build/claude-code.md` in Claude
 Code, `~/.agents/skills/delegate-build/codex.md` in Codex, Phase 4 lane list.
 In any other harness there is no mechanics file: ask the user which lanes to
 run, or skip the lane steps and say so. Every lane request carries
 delegate-build's Phase 4 method block verbatim: every finding, no word cap,
 one entry each with file:line, severity, defect, failure scenario and
-evidence. A lane reviews
-committed SHAs only, so commit before every lane review.
+evidence. A lane reviews committed SHAs only, so commit before every lane
+review.
 
 **Severity.** Copilot's review body lists each open issue with a severity
 tag and a link to its inline comment. Where a comment has no tag, use the

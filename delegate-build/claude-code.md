@@ -92,7 +92,7 @@ is the `claude-reviewer` agent.
   kill costs nothing. The kill is prompt-enforced because the plugin owns the
   spawn: tell the rescue agent to prefix the runtime invocation with
   `DIRECTOR_DISABLE=1 DIRECTOR_BIN=/dev/null`, the same two-layer Director
-  kill as the Kimi and Claude wrappers (`DIRECTOR_DISABLE` makes every
+  kill as the sandboxed lane wrappers (`DIRECTOR_DISABLE` makes every
   `director _hook` a no-op, and every hook shim honors `DIRECTOR_BIN`), and
   include in the request: "Never run the `director` CLI or any other
   state-writing command; deliver your complete findings as your final
@@ -114,6 +114,9 @@ is the `claude-reviewer` agent.
 - **Kimi (via OpenCode)**: via Bash with `run_in_background` (or a long
   explicit timeout),
   `~/.claude/skills/delegate-build/sandbox/kimi-review.sh "<review prompt naming
+  the base and head>"`.
+- **Gemini (via Antigravity)**: the same way,
+  `~/.claude/skills/delegate-build/sandbox/gemini-review.sh "<review prompt naming
   the base and head>"`.
 - **Claude (OPT-IN — costs Anthropic tokens)**: via Bash with
   `run_in_background` (or a long explicit timeout),

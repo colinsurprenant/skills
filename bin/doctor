@@ -10,10 +10,11 @@
 # roles, not a data source.
 #
 # Usage: bin/doctor [--deep]
-#   --deep also runs live probes: one real prompt through the Kimi lane
-#   (delegate-build/sandbox/kimi-review.sh, 120 s limit) and the GPT_REVIEWER_*
-#   and CODEX_* pins checked against `codex debug models`. Needs network, spends
-#   a little plan usage on the Kimi prompt, and can take up to a couple of minutes.
+#   --deep also runs live probes: one real prompt through each of the Kimi and
+#   Gemini lanes (delegate-build/sandbox/{kimi,gemini}-review.sh, 120 s limit
+#   each) and the GPT_REVIEWER_* and CODEX_* pins checked against `codex debug
+#   models`. Needs network, spends a little plan usage on the two prompts, and
+#   can take up to a few minutes.
 set -uo pipefail
 
 deep=0
@@ -21,8 +22,8 @@ deep=0
 
 repo="$(CDPATH='' cd -P -- "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 
-# --deep scratch space: probe output, and the Kimi wrapper's tee'd report (it
-# lands in $TMPDIR, which the probe points here so nothing outlives the run).
+# --deep scratch space: probe output, and the wrappers' tee'd reports (they
+# land in $TMPDIR, which the probe points here so nothing outlives the run).
 # The trap also stops a probe still running when doctor is interrupted.
 deep_tmp=""; probe_pid=""
 deep_cleanup() {
@@ -100,7 +101,7 @@ pin_row() { # pin_row <label> <key>… — what roster.conf pins this lane to
 # the command's status, or 124 on timeout. timeout(1) is not in macOS's base
 # system (coreutils brings timeout or gtimeout); without either, poll and kill.
 # The command runs in its own process group (set -m) so a timeout, or the
-# trap's TERM on interrupt, takes the whole tree down (srt, opencode), not just
+# trap's TERM on interrupt, takes the whole tree down (srt, the CLI), not just
 # the wrapper.
 run_limited() {
   local secs="$1" out="$2" err="$3" t="" ticks=0 rc
@@ -136,7 +137,7 @@ probe_error_line() {
   local esc line
   esc="$(printf '\033')"
   line="$(cat -- "$@" 2>/dev/null | sed "s/${esc}\[[0-9;?]*[A-Za-z]//g" | tr -d '\r' \
-    | grep -Ev '^[[:space:]]*$|^kimi-review: tee|^> |FSEvents' \
+    | grep -Ev '^[[:space:]]*$|^(kimi|gemini)-review: tee|^> |FSEvents' \
     | awk '
         !found && tolower($0) ~ /error|fail|fatal|panic|exception|denied|refused|abort|crash|unauthori|not found|invalid/ {
           found = 1; msg = $0; if ($0 ~ /[{[][[:space:]]*$/) more = 5; next }
@@ -145,6 +146,28 @@ probe_error_line() {
         END { print found ? msg : last }')"
   [ -n "$line" ] || line="no output"
   printf '%.160s' "$line"
+}
+
+# probe_lane <label> <wrapper> <pin>: --deep only. Presence of the tools, or a
+# model id in the CLI's own list, proved nothing: a build whose prompt path
+# crashes lists it just the same. So send one real prompt through the wrapper
+# the lane really uses, and call the lane live only on a real answer. PONG is
+# matched in stdout alone: the prompt itself says PONG and an error path may
+# echo it.
+probe_lane() {
+  local label="$1" wrapper="$2" pin="$3" secs=120 rc out err
+  out="$deep_tmp/$wrapper.out"; err="$deep_tmp/$wrapper.err"
+  run_limited "$secs" "$out" "$err" \
+    env TMPDIR="$deep_tmp" "$repo/delegate-build/sandbox/$wrapper" \
+    "Reply with exactly PONG and nothing else."
+  rc=$?
+  if [ "$rc" = 124 ]; then
+    row "$label" "$NO" "prompt timed out after $secs s; $pin"
+  elif [ "$rc" -eq 0 ] && grep -q PONG "$out"; then
+    row "$label" "$OK" "$pin answered a real prompt"; lanes=$((lanes+1))
+  else
+    row "$label" "$NO" "no PONG reply (wrapper exit $rc): $(probe_error_line "$err" "$out"); $pin"
+  fi
 }
 
 # codex_catalog_checks: --deep only. Checks GPT_REVIEWER_* and every
@@ -364,6 +387,7 @@ else
   # Lane pins: informational, and optional the way the lanes themselves are.
   pin_row "GPT lane" GPT_REVIEWER_MODEL GPT_REVIEWER_EFFORT
   pin_row "Kimi lane" KIMI_REVIEWER_MODEL KIMI_REVIEWER_VARIANT
+  pin_row "Gemini lane" GEMINI_REVIEWER_MODEL
   pin_row "Claude lane" CLAUDE_REVIEWER_MODEL CLAUDE_REVIEWER_EFFORT
   # Without codex on PATH the "Codex agent files" row above already says so.
   if [ "$deep" = 1 ] && have codex; then codex_catalog_checks; fi
@@ -555,15 +579,16 @@ echo "delegate-build Phase 4 review lanes"
 lanes=0
 # Every pin below comes from the same one reader. A file-level fault was already
 # reported once in the roster section, so these rows defer to it instead of
-# repeating it three times — and never claim a key is unset when the file is.
+# repeating it for every lane — and never claim a key is unset when the file is.
 pin_fault="pin unknown: see the roster.conf row above"
-gpt_pin="$pin_fault"; kimi_model=""; kimi_pin="$pin_fault"; claude_pin="$pin_fault"
+gpt_pin="$pin_fault"; kimi_model=""; kimi_pin="$pin_fault"
+gemini_pin="$pin_fault"; claude_pin="$pin_fault"
 # A lane is live only if every pin behind it was read: tooling that is present
 # but aimed at an unknown model is not a working lane, so an unread pin makes
 # the row NO and keeps the lane out of the count, whatever the tooling says.
-gpt_pinned=0; kimi_pinned=0; claude_pinned=0
+gpt_pinned=0; kimi_pinned=0; gemini_pinned=0; claude_pinned=0
 if [ "$roster_broken" = 0 ]; then
-  gpt_pinned=1; kimi_pinned=1; claude_pinned=1
+  gpt_pinned=1; kimi_pinned=1; gemini_pinned=1; claude_pinned=1
   if roster_read GPT_REVIEWER_MODEL; then gpt_pin="$roster_val"; else gpt_pin="$roster_err"; gpt_pinned=0; fi
   if roster_read GPT_REVIEWER_EFFORT; then gpt_pin="$gpt_pin${roster_val:+, $roster_val}"
   else gpt_pin="$gpt_pin; $roster_err"; gpt_pinned=0; fi
@@ -574,6 +599,7 @@ if [ "$roster_broken" = 0 ]; then
   else
     kimi_pin="$roster_err"; kimi_pinned=0
   fi
+  if roster_read GEMINI_REVIEWER_MODEL; then gemini_pin="$roster_val"; else gemini_pin="$roster_err"; gemini_pinned=0; fi
   if roster_read CLAUDE_REVIEWER_MODEL; then claude_pin="$roster_val"; else claude_pin="$roster_err"; claude_pinned=0; fi
   if roster_read CLAUDE_REVIEWER_EFFORT; then claude_pin="$claude_pin${roster_val:+, $roster_val}"
   else claude_pin="$claude_pin; $roster_err"; claude_pinned=0; fi
@@ -612,29 +638,25 @@ elif [ -n "$oc_major" ] && [ "$oc_major" -lt 2 ]; then
   row "Kimi (via OpenCode)" "$NO" "needs OpenCode 2.x (found $oc_version); $kimi_pin"
 elif have opencode && have srt; then
   if [ "$deep" = 1 ]; then
-    # A model id in `opencode models` proved nothing: a build whose prompt path
-    # crashes lists it just the same. So send one real prompt through the
-    # wrapper the lane really uses, and call the lane live only on a real answer.
-    # PONG is matched in stdout alone: the prompt itself says PONG and an error
-    # path may echo it.
-    kimi_secs=120
-    run_limited "$kimi_secs" "$deep_tmp/kimi.out" "$deep_tmp/kimi.err" \
-      env TMPDIR="$deep_tmp" "$repo/delegate-build/sandbox/kimi-review.sh" \
-      "Reply with exactly PONG and nothing else."
-    kimi_rc=$?
-    if [ "$kimi_rc" = 124 ]; then
-      row "Kimi (via OpenCode)" "$NO" "prompt timed out after $kimi_secs s; $kimi_pin"
-    elif [ "$kimi_rc" -eq 0 ] && grep -q PONG "$deep_tmp/kimi.out"; then
-      row "Kimi (via OpenCode)" "$OK" "$kimi_pin answered a real prompt"; lanes=$((lanes+1))
-    else
-      row "Kimi (via OpenCode)" "$NO" "no PONG reply (wrapper exit $kimi_rc): $(probe_error_line "$deep_tmp/kimi.err" "$deep_tmp/kimi.out"); $kimi_pin"
-    fi
+    probe_lane "Kimi (via OpenCode)" kimi-review.sh "$kimi_pin"
   else
     row "Kimi (via OpenCode)" "$OK" "opencode + srt present; $kimi_pin unverified (--deep to check)"; lanes=$((lanes+1))
   fi
 else
   need=""; have opencode || need="opencode"; have srt || need="${need:+$need and }srt"
   row "Kimi (via OpenCode)" "$NO" "needs $need"
+fi
+if [ "$gemini_pinned" = 0 ]; then
+  row "Gemini (via Antigravity)" "$NO" "$gemini_pin"
+elif have agy && have srt; then
+  if [ "$deep" = 1 ]; then
+    probe_lane "Gemini (via Antigravity)" gemini-review.sh "$gemini_pin"
+  else
+    row "Gemini (via Antigravity)" "$OK" "agy + srt present; $gemini_pin unverified (--deep to check)"; lanes=$((lanes+1))
+  fi
+else
+  need=""; have agy || need="agy"; have srt || need="${need:+$need and }srt"
+  row "Gemini (via Antigravity)" "$NO" "needs $need"
 fi
 # The Claude lane bills Anthropic tokens: opt-in under the skill's lane policy
 # (SKILL.md, and the mechanics file for the harness in use), never part of the
@@ -652,10 +674,10 @@ fi
 
 echo
 if [ "$req_missing" -eq 0 ]; then
-  echo "$lanes of 2 no-cost review lanes live, Claude opt-in lane $claude_lane; $ok checks ok, $opt_missing optional unmet."
+  echo "$lanes of 3 no-cost review lanes live, Claude opt-in lane $claude_lane; $ok checks ok, $opt_missing optional unmet."
   echo "Unmet optional checks are fine — they retire a lane, they do not break the rest."
 else
-  echo "$lanes of 2 no-cost review lanes live, Claude opt-in lane $claude_lane; $ok checks ok, $req_missing REQUIRED unmet, $opt_missing optional unmet."
+  echo "$lanes of 3 no-cost review lanes live, Claude opt-in lane $claude_lane; $ok checks ok, $req_missing REQUIRED unmet, $opt_missing optional unmet."
   echo "Fix the required checks (SETUP.md, Required: Claude Code); optional ones only retire lanes."
 fi
 echo "Models and efforts: roster.conf (agent frontmatter, Codex agent files and lane pins verified above)."

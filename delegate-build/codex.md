@@ -128,8 +128,8 @@ wait for the user's answer before going on:
   for the user.
 - The Claude lane opt-in requires approval: stop and wait for the user; ask
   before any use of it, since it bills Anthropic tokens.
-- srt missing for the Kimi lane requires approval: report it, then stop and
-  wait for the user to decide.
+- srt missing for the Kimi or Gemini lane requires approval: report it, then
+  stop and wait for the user to decide.
 
 Stopping means ending your turn with the question as your final message,
 starting nothing that depends on the answer. Never use
@@ -157,8 +157,8 @@ config yourself.
 
 If the permissions text says `approvals_reviewer` is `auto_review`, Codex's
 auto-reviewer decides each escalation rather than the user. Tell the user so
-once, at activation. Commits and the Kimi lane then proceed without the
-user's approval prompt; the chat gates above still stop.
+once, at activation. Commits and the Kimi and Gemini lanes then proceed
+without the user's approval prompt; the chat gates above still stop.
 
 A denied escalation is a veto, never something to retry or route around (an
 unescalated wrapper only fails with exit 71). A denied lane wrapper skips that
@@ -169,9 +169,9 @@ denied combo-log emit: put the record line in the summary for the user to log.
 
 These need escalation:
 
-- The Kimi and Claude lane wrappers. srt cannot start inside Codex's Seatbelt
-  sandbox (nested `sandbox-exec` fails with exit 71); outside it, the wrapper
-  re-confines itself under srt.
+- The Kimi, Gemini and Claude lane wrappers. srt cannot start inside Codex's
+  Seatbelt sandbox (nested `sandbox-exec` fails with exit 71); outside it, the
+  wrapper re-confines itself under srt.
 - Every git write (add, commit, branch, `worktree add`), because
   workspace-write keeps each writable root's `.git` read-only unless `.git`
   itself is a configured writable root. In a linked worktree, git writes also
@@ -205,10 +205,11 @@ rather than trusting the capped tool output.
 
 ## Lanes
 
-- Kimi (runs when installed) and Claude (opt-in, Anthropic-billed: ask first)
-  are offered, through `~/.agents/skills/delegate-build/sandbox/kimi-review.sh`
-  and `~/.agents/skills/delegate-build/sandbox/claude-review.sh`, each called
-  with `"<review prompt naming the base and head>"` and each escalated (see
+- Kimi and Gemini (each runs when installed) and Claude (opt-in,
+  Anthropic-billed: ask first) are offered, through `kimi-review.sh`,
+  `gemini-review.sh` and `claude-review.sh` in
+  `~/.agents/skills/delegate-build/sandbox/`, each called with
+  `"<review prompt naming the base and head>"` and each escalated (see
   Escalation).
 - The GPT lane is not offered from Codex. It is this loop's own lineage, and
   no sandboxed path to it exists that does not bill and write a Codex trust

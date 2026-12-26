@@ -94,13 +94,13 @@ wrap, runs under Claude Code's own permission checks instead.
   invoked explicitly for builds that span more than one session. Plan and
   review on the main loop, build on fresh subagents at the model and effort
   pinned in roster.conf, breadth-review on whichever external lanes are
-  installed (a GPT lane through Codex, a Kimi lane through OpenCode, an
-  opt-in sandboxed Claude lane). Lanes are named by model family, since the
-  model inside a lane and its access path both change. The split buys context
-  continuity, not a token saving: measured on a one-session task, it cost
-  more than a solo run for equal quality. SKILL.md is the harness-neutral
-  core (roles, phases, order shape, lane policy);
-  [claude-code.md](delegate-build/claude-code.md) and
+  installed (a GPT lane through Codex, a Kimi lane through OpenCode, a Gemini
+  lane through Antigravity on trial, an opt-in sandboxed Claude lane). Lanes
+  are named by model family, since the model inside a lane and its access path
+  both change. The split buys context continuity, not a token saving: measured
+  on a one-session task, it cost more than a solo run for equal quality.
+  SKILL.md is the harness-neutral core (roles, phases, order shape, lane
+  policy); [claude-code.md](delegate-build/claude-code.md) and
   [codex.md](delegate-build/codex.md) hold each harness's mechanics:
   dispatch, lane invocation, model gate, approvals. The main loop is Claude
   Code (`/delegate-build`, which requires Fable or Opus) or Codex
@@ -169,6 +169,15 @@ and supervision rather than model goodwill:
   unsandboxed run. The repo stays read-only only outside those writable
   roots: a repo under OpenCode's state dirs or the temp space (`/tmp`,
   `/private/tmp`, `/private/var/folders`) is writable.
+- The **Gemini reviewer**, Google's Antigravity CLI running headless, is wrapped
+  the same way by
+  [delegate-build/sandbox/gemini-review.sh](delegate-build/sandbox/gemini-review.sh):
+  writes confined to that CLI's state dir and temp space, network confined to
+  three Google API hosts and loopback, and the CLI's own file-writing tool
+  denied. It needs one `srt` switch the other lanes do not, access to macOS's
+  trust service, which `srt` documents as a possible exfiltration path. An
+  empty report counts as a failed run, because the CLI exits 0 with no output
+  when a tool is refused.
 - The **GPT reviewer**, reached through Codex from a Claude Code main loop,
   runs OS-sandboxed read-only because its request says review-only: the lane
   is the plugin's `/codex:rescue` command, shipped by OpenAI rather than
@@ -184,7 +193,7 @@ and supervision rather than model goodwill:
   privilege: builders need write access to do the job and reviewers never do.
 - From a **Codex** main loop, workers inherit its workspace-write sandbox (Codex
   cannot give a worker a narrower one), so the scout and researcher are
-  read-only by instruction only. The Kimi and Claude wrapper scripts run
+  read-only by instruction only. The Kimi, Gemini and Claude wrapper scripts run
   escalated through Codex's own approval prompt, because srt cannot start
   inside Codex's own sandbox, and re-confine themselves under srt once outside
   it.
@@ -196,12 +205,12 @@ and supervision rather than model goodwill:
 
 Each review lane's model and effort is pinned from `roster.conf` at the repo
 root, the one place either is set (ROSTER.md's escalation row, `/code-review`
-at `max`, is not a lane and has no pin). The Kimi and Claude wrappers read
-`roster.conf` at launch, and for the GPT lane the main loop reads it through
-`bin/roster-get` before each dispatch. The in-session `claude-reviewer`
-fallback is the exception: it carries rendered pins in its frontmatter, which
-change only when `bin/roster-render` runs. [ROSTER.md](ROSTER.md) explains the
-roles and which key feeds which lane.
+at `max`, is not a lane and has no pin). The Kimi, Gemini and Claude wrappers
+read `roster.conf` at launch, and for the GPT lane the main loop reads it
+through `bin/roster-get` before each dispatch. The in-session
+`claude-reviewer` fallback is the exception: it carries rendered pins in its
+frontmatter, which change only when `bin/roster-render` runs.
+[ROSTER.md](ROSTER.md) explains the roles and which key feeds which lane.
 
 The premise: a git worktree is merge hygiene, not a security boundary. Any
 agent that runs `npm install` or a test suite executes third-party code with

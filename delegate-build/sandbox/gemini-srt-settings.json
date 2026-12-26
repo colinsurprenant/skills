@@ -1,0 +1,36 @@
+{
+  "filesystem": {
+    "denyRead": [
+      "~/.ssh",
+      "~/.config/opencode/service*.json*",
+      "~/.local/state/opencode/service*.json*",
+      "~/.claude/ide",
+      "~/.gemini/antigravity-cli/daemon"
+    ],
+    "allowWrite": [
+      "~/.gemini/antigravity-cli",
+      "/tmp",
+      "/private/tmp",
+      "/private/var/folders"
+    ],
+    "denyWrite": [
+      "~/.director",
+      "~/.gemini/antigravity-cli/daemon",
+      "~/.gemini/antigravity-cli/settings.json",
+      "~/.gemini/antigravity-cli/keybindings.json",
+      "~/.gemini/antigravity-cli/updater",
+      "~/.gemini/antigravity-cli/builtin"
+    ]
+  },
+  "network": {
+    "allowedDomains": [
+      "daily-cloudcode-pa.googleapis.com",
+      "oauth2.googleapis.com",
+      "www.googleapis.com"
+    ],
+    "deniedDomains": [],
+    "allowLocalBinding": true
+  },
+  "enableWeakerNetworkIsolation": true,
+  "allowPty": true
+}

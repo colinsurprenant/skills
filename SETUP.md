@@ -2,10 +2,10 @@
 
 This repo is a menu, not a bundle. Claude Code plus a handful of symlinks is
 the whole required install; everything else (Codex, OpenCode, Kimi,
-sandboxing, the status line) is optional and independent. A tool you don't
-have retires the one lane that needs it and changes nothing else. A few
-settings ride along with the behavior file, which assumes auto-compaction is
-on as a safety net: see Context strategy below.
+Antigravity, sandboxing, the status line) is optional and independent. A tool
+you don't have retires the one lane that needs it and changes nothing else. A
+few settings ride along with the behavior file, which assumes auto-compaction
+is on as a safety net: see Context strategy below.
 
 Platform note: the sandboxed review lanes use macOS Seatbelt through
 Anthropic's sandbox runtime, so those are macOS only. Every other part of the
@@ -102,13 +102,13 @@ links nor any generated file, they collapse to one row saying
 delegate-build is not installed for Codex; without `codex` on
 PATH, the link rows stay and the agent-file rows give way to one row saying
 Codex is not installed.
-`bin/doctor --deep` also sends one real prompt through the Kimi lane (so a
-model that is listed but crashes on use shows up) and checks the GPT and Codex
-pins against `codex debug models`. It needs network, spends a little plan usage
-on the Kimi prompt, and usually takes about ten seconds. Unmet optional checks
-are informational: they tell you which lane is retired, not that something is
-broken. The exit status scores only the required checks, so a Claude-only
-install exits 0.
+`bin/doctor --deep` also sends one real prompt through each of the Kimi and
+Gemini lanes (so a model that is listed but crashes on use shows up) and
+checks the GPT and Codex pins against `codex debug models`. It needs network,
+spends a little plan usage on the two prompts, and usually takes under a
+minute. Unmet optional checks are informational: they tell you which lane is
+retired, not that something is broken. The exit status scores only the
+required checks, so a Claude-only install exits 0.
 
 ## Required: Claude Code
 
@@ -216,7 +216,7 @@ under full access with no sandbox it proceeds, since nothing needs escalation.
 Workers inherit the main loop's sandbox, so the scout and researcher are
 read-only by their instructions only.
 [delegate-build/codex.md](delegate-build/codex.md) covers the rest: approvals,
-escalating the Kimi and Claude wrappers out of Codex's sandbox, and why the
+escalating the lane wrappers out of Codex's sandbox, and why the
 GPT lane is not offered from Codex.
 
 ## Optional: status line
@@ -569,8 +569,8 @@ too. All interactive sessions on the machine keep them in the one file, each
 after a response of its own and never on a mere redraw, so the reading is from
 the last response and the age is its age. It is meant for one account per
 machine. Not every window is always there: on 2.1.356 my account showed the
-seven-day one alone. Codex and Kimi have limits of their own, which nothing
-here reads.
+seven-day one alone. Codex, Kimi and Antigravity have limits of their own,
+which nothing here reads.
 
 ### The login
 
@@ -639,18 +639,19 @@ absence file can add it.
 delegate-build Phase 4 runs whichever of these are installed and reports the
 ones it skipped. None is required; with none of them the phase falls back to
 the in-session `claude-reviewer` agent (Claude Code only) or is skipped. Lanes
-are named by model family (Claude, GPT, Kimi); the model inside a lane is
+are named by model family (Claude, GPT, Kimi, Gemini); the model inside a lane is
 pinned in `roster.conf` and can change without renaming the lane. The path
-that reaches it is fixed in code (the Codex plugin, the sandboxed `claude`
-wrapper), except Kimi's provider, which is part of its `roster.conf` slug.
+that reaches it is fixed in code (the Codex plugin, the sandboxed `claude` and
+`agy` wrappers), except Kimi's provider, which is part of its `roster.conf` slug.
 
 | Lane | Needs | Notes |
 | --- | --- | --- |
 | GPT (via Codex) | the `openai/codex-plugin-cc` Claude Code plugin, plus the `codex` CLI on PATH, logged in | read-only only because the request says review-only. The lane dispatches the plugin's own `/codex:rescue` command, not one defined here: the plugin's dedicated `/codex:review` commands are user-invocable only, so delegate-build frames the fix-capable rescue agent as review-only by prompt; without that framing the rescue agent adds `--write` and runs workspace-write |
 | Kimi (via OpenCode) | `opencode` 2.x, a Kimi provider, and `srt` | model and optional reasoning variant pinned from `roster.conf` at the repo root; change the slug there if your provider spells it differently, and add that provider's API host to `network.allowedDomains` in `delegate-build/sandbox/kimi-srt-settings.json`, or the sandbox blocks it. OpenCode 2's local server needs loopback, so the sandbox lets the reviewer listen on any interface and connect out to localhost, which reaches every service listening there. The sandbox keeps the reviewer off your files and the open internet; it is not a boundary against a deliberate escape through a local service. It does block the OpenCode service password and the Claude Code IDE tokens, the two known routes to an unsandboxed agent |
+| Gemini (via Antigravity, on trial) | `agy` on PATH, signed in once interactively, a Google AI plan that includes the pinned model, and `srt` | model pinned from `roster.conf` at the repo root, as an id from `agy models` that carries the effort. Written and tested against `agy` 1.6.4. The sandbox confines writes to `agy`'s state directory and temp space, and network to three Google API hosts and localhost. `agy` checks TLS certificates through macOS's trust service, so the settings turn on `enableWeakerNetworkIsolation`, which `srt` documents as a possible way for data to leak out; the localhost limit described for Kimi applies here too. The lane sends the code it reads to Google. With telemetry on for your account, Google may use those sessions to improve its models and its staff may read them, so check **Enable Telemetry** under `/config` in `agy` before you point it at private code |
 | Claude (sandboxed, opt-in) | `claude` on PATH and `srt` | model and effort pinned from `roster.conf` at the repo root |
 
-Each of the three review lanes takes its model and effort from `roster.conf`
+Each of the four review lanes takes its model and effort from `roster.conf`
 at the repo root, the one place either is set. (ROSTER.md's escalation row,
 the built-in `/code-review` at `max`, is not a lane and has no pin.) The lanes
 read it at launch, so an edit there is live with no reinstall. The agent files
@@ -658,16 +659,17 @@ are the exception: the `model:` and `effort:` lines in `agents/*.md` change
 only when `bin/roster-render` runs, and the Codex agent files are copies, both
 refreshed by `bin/install`. [ROSTER.md](ROSTER.md) explains the roles and
 which key feeds which lane, and `bin/doctor` prints the pins each lane will
-use. Either sandboxed wrapper takes `--dry-run`, which prints the command it
+use. Every sandboxed wrapper takes `--dry-run`, which prints the command it
 would run without running it, so a pin can be checked on a machine without
 srt.
 
-From a Codex main loop, the Kimi and Claude lanes run the same wrappers through
-`~/.agents/skills/delegate-build/sandbox/`, each escalated out of Codex's
-sandbox because srt cannot start inside it. The GPT lane is that loop's own
-lineage and is not offered, and there is no in-session Claude fallback.
+From a Codex main loop, the Kimi, Gemini and Claude lanes run the same
+wrappers through `~/.agents/skills/delegate-build/sandbox/`, each escalated
+out of Codex's sandbox because srt cannot start inside it. The GPT lane is
+that loop's own lineage and is not offered, and there is no in-session Claude
+fallback.
 
-The two sandboxed lanes refuse to run without the sandbox runtime rather than
+The three sandboxed lanes refuse to run without the sandbox runtime rather than
 degrading to an unsandboxed run:
 
     npm i -g @anthropic-ai/sandbox-runtime
@@ -710,9 +712,9 @@ entry is the backstop for command shapes the plain patterns miss. Grow
 actually hit (`~/.director` is my session-coordination log, drop it if you
 don't run Director).
 
-This is independent of the review-lane sandboxing above. The Kimi and Claude
-lanes wrap themselves in `srt` whatever this setting says, and the GPT lane
-runs in the Codex plugin's own sandbox.
+This is independent of the review-lane sandboxing above. The Kimi, Gemini and
+Claude lanes wrap themselves in `srt` whatever this setting says, and the GPT
+lane runs in the Codex plugin's own sandbox.
 
 ## Harness snapshots
 

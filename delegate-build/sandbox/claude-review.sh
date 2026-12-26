@@ -10,7 +10,7 @@
 # read-only at the harness layer, srt repeats it at the OS layer. Reviewers
 # never need write access, so the boundary costs nothing — this is least
 # privilege, not distrust of the reviewer. Bills the Anthropic quota —
-# NOT a no-cost lane like GPT/Kimi.
+# NOT a no-cost lane like GPT, Kimi and Gemini.
 set -euo pipefail
 
 dry_run=""

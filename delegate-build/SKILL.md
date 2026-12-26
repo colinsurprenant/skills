@@ -215,6 +215,19 @@ ask first), or skip the phase.
   read-only tools, and it MUST end with the deliverable. The wrapper tees
   stdout to a temp report file (path on stderr at launch), so a finished
   review survives a killed run.
+- **Gemini (via Antigravity)**, on trial since 2026-12-25: the wrapper pins the
+  model from `roster.conf` (the id carries the effort) and runs Google's `agy -p`
+  under srt: writes confined to agy's state dir and temp space, network to
+  three Google API hosts plus loopback, repo read-only unless it sits under one
+  of those writable roots, agy's file-writing tool denied as well. Two limits:
+  a deliberate escape through a local service is not contained (as for Kimi),
+  and srt's trustd switch, which agy needs for TLS, is a possible exfiltration
+  path by srt's own documentation. It sends the code it reads to Google under
+  the user's own account settings. If srt is missing the wrapper refuses;
+  report it and let the user decide, never fall back to a bare `agy -p`, which
+  edits files without asking. A refused tool makes agy exit 0 with no output:
+  the wrapper turns that into a failure, so report the lane as down, never as
+  "no findings". It tees stdout like Kimi.
 - **Claude (OPT-IN — costs Anthropic tokens)**: the wrapper runs headless
   `claude -p` under srt, pinned to the model and effort in `roster.conf`,
   read-only at two layers (tool allowlist + OS boundary; for a repo inside a
