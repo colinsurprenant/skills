@@ -166,9 +166,10 @@ and supervision rather than model goodwill:
   repo readable but not writable, writes confined to OpenCode's own state
   dirs and temp space, network confined to the Kimi API, OpenCode's model
   catalogs, and loopback (OpenCode 2's local server needs it). Fails closed when srt is missing rather than degrading to an
-  unsandboxed run. The repo stays read-only only outside those writable
-  roots: a repo under OpenCode's state dirs or the temp space (`/tmp`,
-  `/private/tmp`, `/private/var/folders`) is writable.
+  unsandboxed run. A checkout in temp space is protected too: each of the
+  three wrappers adds the repo it starts in to the blocked paths
+  ([lane-settings.mjs](delegate-build/sandbox/lane-settings.mjs), checked by
+  [lane-settings.test.sh](delegate-build/sandbox/lane-settings.test.sh)).
 - The **Gemini reviewer**, Google's Antigravity CLI running headless, is wrapped
   the same way by
   [delegate-build/sandbox/gemini-review.sh](delegate-build/sandbox/gemini-review.sh):

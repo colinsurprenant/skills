@@ -4,8 +4,7 @@
 # fallback for machines without srt (a Codex main loop has no such fallback and
 # goes without the lane). Wraps headless `claude -p` (model and effort pinned
 # from roster.conf) in srt, mirroring kimi-review.sh: repo readable but not
-# writable unless it sits under a writable root, writes confined to Claude's
-# own state dir + temp space, network to
+# writable, writes confined to Claude's own state dir + temp space, network to
 # the Anthropic API only. Two boundaries: the tool allowlist keeps the reviewer
 # read-only at the harness layer, srt repeats it at the OS layer. Reviewers
 # never need write access, so the boundary costs nothing — this is least
@@ -89,9 +88,9 @@ rubric="$(awk 'f>1; /^---[[:space:]]*$/{f++}' "$rubric_file")"
 #   inside srt. With the user's setting on, the reviewer's first git call fails
 #   with `listen EPERM`, and the run can still exit 0. srt is the boundary here.
 #   Applies to this run only.
-sandbox_note="You are running under an OS sandbox. Do not write outside temp \
-space: almost every such write is mechanically rejected, and a rejected action \
-can kill your process."
+sandbox_note="You are running under an OS sandbox. Do not write to the repo or \
+anywhere outside temp space: almost every such write is mechanically rejected, \
+and a rejected action can kill your process."
 claude_settings='{"sandbox":{"enabled":false}}'
 
 # Hand the prompt over the environment rather than inlining it in the command
@@ -116,6 +115,15 @@ if [ -n "$dry_run" ]; then
   exit 0
 fi
 
+# The checked-in settings plus a write block on the repo under review, which temp
+# space would otherwise leave writable (lane-settings.mjs). No settings, no run.
+settings="$(mktemp "${TMPDIR:-/tmp}/claude-review-settings-XXXXXX")"
+trap 'rm -f -- "$settings"' EXIT
+node "$dir/lane-settings.mjs" "$dir/claude-srt-settings.json" > "$settings" || {
+  echo "claude-review: could not build the sandbox settings; no review ran" >&2
+  exit 70
+}
+
 # Tee stdout to a temp report file (path announced on stderr) so a finished
 # review survives a killed run or an orchestrator that dies before recording
 # it — same durability move as the Kimi lane. No exec: the pipeline needs this
@@ -125,4 +133,4 @@ fi
 report="$(mktemp "${TMPDIR:-/tmp}/claude-review-XXXXXX")"
 echo "claude-review: tee'ing report to $report" >&2
 
-srt --settings "$dir/claude-srt-settings.json" -c "$cmd" < /dev/null | tee "$report"
+srt --settings "$settings" -c "$cmd" < /dev/null | tee "$report"

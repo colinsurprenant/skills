@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+# Run lane-settings.mjs in throwaway repos, then the three review wrappers
+# against stub CLIs, then the real srt with each lane's settings. No model is
+# called. The srt cases are skipped where srt is missing or cannot start, which
+# includes any run inside another Seatbelt sandbox.
+set -u
+
+for need in node jq git; do
+  command -v "$need" >/dev/null 2>&1 || { echo "lane-settings.test: $need not found" >&2; exit 127; }
+done
+
+dir="$(CDPATH='' cd -P -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+tmp="$(mktemp -d "${TMPDIR:-/tmp}/lane-settings-test-XXXXXX")" || exit 1
+tmp="$(CDPATH='' cd -P -- "$tmp" && pwd -P)"
+trap 'rm -rf "$tmp"' EXIT
+for v in $(compgen -e); do
+  case "$v" in GIT_*) unset "$v" ;; esac
+done
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+
+fail=0
+pass()  { printf '%-66s OK\n' "$1"; }
+flunk() { printf '%-66s **MISMATCH** %s\n' "$1" "${2:-}"; fail=$((fail+1)); }
+is()    { if [ "$2" = "$3" ]; then pass "$1"; else flunk "$1" "(got '$2', expect '$3')"; fi; }
+has()   { case "$2" in *"$3"*) pass "$1" ;; *) flunk "$1" "(missing: $3)" ;; esac; }
+
+new_repo() {
+  mkdir -p "$1" && git -C "$1" init -q \
+    && git -C "$1" -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m MARKER
+}
+# added <cwd> [settings]: the denyWrite entries the helper adds, joined with
+# commas. Sets err to its stderr.
+base="$dir/kimi-srt-settings.json"
+added() {
+  local s="${2:-$base}"
+  out="$(cd "$1" && node "$dir/lane-settings.mjs" "$s" 2>"$tmp/err")"; rc=$?
+  err="$(cat "$tmp/err")"
+  got="$(printf '%s' "$out" | jq -r --slurpfile b "$s" \
+    '.filesystem.denyWrite - $b[0].filesystem.denyWrite | join(",")' 2>/dev/null)"
+}
+
+repo="$tmp/repo"; new_repo "$repo"; mkdir "$repo/sub"
+git -C "$repo" worktree add -q "$tmp/linked"
+new_repo "$tmp/we[i]rd"
+mkdir "$tmp/plain"
+
+added "$repo";        is "repo in temp space" "$got" "$repo,$repo/.git"
+is "everything else in the settings is kept" \
+  "$(printf '%s' "$out" | jq -S --arg r "$repo" '.filesystem.denyWrite -= [$r, $r + "/.git"]')" "$(jq -S . "$base")"
+added "$repo/sub";    is "from a subfolder" "$got" "$repo,$repo/.git"
+added "$tmp/linked";  is "linked worktree: the main clone's .git too" "$got" "$tmp/linked,$repo/.git"
+added "$tmp/we[i]rd"; has "glob characters in the path" "$got" "$tmp/we?i?rd,$tmp/we?i?rd/**/*"
+if [ -d "$tmp/REPO" ]; then
+  added "$tmp/REPO";  is "wrong letter case in the path" "$got" "$repo,$repo/.git"
+fi
+added "$tmp/plain";   is "no git work tree: nothing added" "$rc:$got" "0:"
+has "no git work tree: said on stderr" "$err" "no git work tree"
+
+jq --arg p "$tmp/plain" '.filesystem.allowWrite = [$p]' "$base" >"$tmp/elsewhere.json"
+added "$repo" "$tmp/elsewhere.json"; is "repo outside the writable folders: nothing added" "$rc:$got:$err" "0::"
+jq --arg p "$repo/sub" '.filesystem.allowWrite = [$p]' "$base" >"$tmp/inside.json"
+added "$repo" "$tmp/inside.json";    is "repo around a writable folder: nothing added" "$rc:$got" "0:"
+has "repo around a writable folder: said on stderr" "$err" "not write-protected"
+echo '{' >"$tmp/broken.json"
+added "$repo" "$tmp/broken.json"
+if [ "$rc" -ne 0 ] && [ -z "$out" ]; then pass "broken settings fail"; else flunk "broken settings fail" "(rc $rc)"; fi
+
+# The wrappers, with a stub srt that shows the settings it was given and exits 7.
+mkdir "$tmp/bin" "$tmp/nonode" "$tmp/t"
+cat >"$tmp/bin/srt" <<'EOF'
+#!/bin/sh
+echo "srt ran"; cat "$2"; exit 7
+EOF
+printf '#!/bin/sh\nexit 0\n' | tee "$tmp/bin/claude" >"$tmp/bin/agy"
+printf '#!/bin/sh\nexit 1\n' >"$tmp/nonode/node"
+chmod +x "$tmp"/bin/* "$tmp/nonode/node"
+for lane in kimi gemini claude; do
+  w="$dir/$lane-review.sh"
+  out="$(cd "$repo" && PATH="$tmp/bin:$PATH" TMPDIR="$tmp/t" "$w" x 2>/dev/null)"; rc=$?
+  has "$lane wrapper: srt gets the repo write block" "$out" "\"$repo\""
+  is "$lane wrapper: srt's exit status comes through" "$rc" 7
+  is "$lane wrapper: its settings file is removed" "$(find "$tmp/t" -name '*settings*')" ""
+  out="$(cd "$repo" && PATH="$tmp/nonode:$tmp/bin:$PATH" TMPDIR="$tmp/t" "$w" x 2>/dev/null)"; rc=$?
+  is "$lane wrapper: no settings, no review" "$rc:$out" "70:"
+done
+
+# The real srt: the repo is out of reach, temp space is not, git still reads.
+if ! command -v srt >/dev/null 2>&1 || ! srt --settings "$base" -c true >/dev/null 2>&1; then
+  echo "(srt cases skipped: srt is missing or cannot start here)"
+else
+  live() { # live <lane> <cwd>: prints what the sandboxed shell managed to do
+    (cd "$2" && node "$dir/lane-settings.mjs" "$dir/$1-srt-settings.json") >"$tmp/live-$1.json" 2>/dev/null
+    (cd "$2" && srt --settings "$tmp/live-$1.json" -c "
+      git log --format=%s -1
+      touch probe && echo wrote-tree
+      touch \"\$(git rev-parse --git-common-dir)/probe\" && echo wrote-git
+      mv \"\$PWD\" \"\$PWD-moved\" && echo moved-tree
+      mv '$tmp' '$tmp-moved' && echo moved-parent
+      touch '$tmp/plain/probe-$1' && echo wrote-temp" 2>/dev/null) | tr '\n' ' '
+  }
+  for lane in kimi gemini claude; do
+    is "$lane sandbox: linked worktree" "$(live "$lane" "$tmp/linked")" "MARKER wrote-temp "
+  done
+  is "sandbox: glob characters in the path" "$(live kimi "$tmp/we[i]rd")" "MARKER wrote-temp "
+fi
+
+echo
+if [ "$fail" -gt 0 ]; then echo "$fail case(s) failed"; exit 1; fi
+echo "all cases passed"
