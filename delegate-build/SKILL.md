@@ -207,7 +207,12 @@ ask first), or skip the phase.
   OpenCode service password and the Claude Code IDE and Antigravity session
   tokens stay unreadable), repo
   read-only: every wrapper write-protects the checkout it is started in, temp
-  space included, so start it there. If srt is missing the wrapper refuses;
+  space included, so start it there. The exception is a checkout that is or
+  holds a folder the lane itself writes to (OpenCode's state dirs, `~/.claude`
+  for Claude; a dotfiles repo in `$HOME` holds both): that folder stays
+  writable, and the wrapper says so on stderr. A wrapper that cannot set the
+  block up exits 70 with the reason, and no review ran. If srt is missing the
+  wrapper refuses;
   report it and let the user decide, never fall back to a bare
   `opencode run`. "Error starting FSEvents stream" is benign sandbox noise.
   On OpenCode 2 a refused permission returns an error to the reviewer and the

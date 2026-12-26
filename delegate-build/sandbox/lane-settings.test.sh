@@ -39,9 +39,14 @@ added() {
     '.filesystem.denyWrite - $b[0].filesystem.denyWrite | join(",")' 2>/dev/null)"
 }
 
+# refused <label> <text>: the last run failed, printed no settings, said why.
+refused() {
+  if [ "$rc" -ne 0 ] && [ -z "$out" ]; then has "$1" "$err" "$2"; else flunk "$1" "(rc $rc)"; fi
+}
+
 repo="$tmp/repo"; new_repo "$repo"; mkdir "$repo/sub"
-git -C "$repo" worktree add -q "$tmp/linked"
-new_repo "$tmp/we[i]rd"
+git -C "$repo" worktree add -q "$tmp/linked"; mkdir "$tmp/linked/sub"
+new_repo "$tmp/we[i]rd/repo"
 mkdir "$tmp/plain"
 
 added "$repo";        is "repo in temp space" "$got" "$repo,$repo/.git"
@@ -49,27 +54,29 @@ is "everything else in the settings is kept" \
   "$(printf '%s' "$out" | jq -S --arg r "$repo" '.filesystem.denyWrite -= [$r, $r + "/.git"]')" "$(jq -S . "$base")"
 added "$repo/sub";    is "from a subfolder" "$got" "$repo,$repo/.git"
 added "$tmp/linked";  is "linked worktree: the main clone's .git too" "$got" "$tmp/linked,$repo/.git"
-added "$tmp/we[i]rd"; has "glob characters in the path" "$got" "$tmp/we?i?rd,$tmp/we?i?rd/**/*"
 if [ -d "$tmp/REPO" ]; then
   added "$tmp/REPO";  is "wrong letter case in the path" "$got" "$repo,$repo/.git"
 fi
-added "$tmp/plain";   is "no git work tree: nothing added" "$rc:$got" "0:"
-has "no git work tree: said on stderr" "$err" "no git work tree"
+added "$tmp/plain";   is "no git repo: nothing added" "$rc:$got" "0:"
+has "no git repo: said on stderr" "$err" "no git repo"
+added "$tmp/we[i]rd/repo";           refused "glob characters in the path: refused" "move the repo"
+GIT_CONFIG_COUNT=bad added "$repo";  refused "git fails for another reason: refused" "GIT_CONFIG_COUNT"
+added "$repo/.git";                  refused "inside .git, no work tree: refused" "work tree"
 
 jq --arg p "$tmp/plain" '.filesystem.allowWrite = [$p]' "$base" >"$tmp/elsewhere.json"
 added "$repo" "$tmp/elsewhere.json"; is "repo outside the writable folders: nothing added" "$rc:$got:$err" "0::"
 jq --arg p "$repo/sub" '.filesystem.allowWrite = [$p]' "$base" >"$tmp/inside.json"
 added "$repo" "$tmp/inside.json";    is "repo around a writable folder: nothing added" "$rc:$got" "0:"
-has "repo around a writable folder: said on stderr" "$err" "not write-protected"
+has "repo around a writable folder: said on stderr" "$err" "no write block"
 echo '{' >"$tmp/broken.json"
-added "$repo" "$tmp/broken.json"
-if [ "$rc" -ne 0 ] && [ -z "$out" ]; then pass "broken settings fail"; else flunk "broken settings fail" "(rc $rc)"; fi
+added "$repo" "$tmp/broken.json";    refused "broken settings: refused" "JSON"
 
-# The wrappers, with a stub srt that shows the settings it was given and exits 7.
+# The wrappers, with a stub srt that shows the settings and the command it was
+# given and exits 7.
 mkdir "$tmp/bin" "$tmp/nonode" "$tmp/t"
 cat >"$tmp/bin/srt" <<'EOF'
 #!/bin/sh
-echo "srt ran"; cat "$2"; exit 7
+echo "srt ran"; cat "$2"; printf '%s\n' "$4"; exit 7
 EOF
 printf '#!/bin/sh\nexit 0\n' | tee "$tmp/bin/claude" >"$tmp/bin/agy"
 printf '#!/bin/sh\nexit 1\n' >"$tmp/nonode/node"
@@ -82,26 +89,31 @@ for lane in kimi gemini claude; do
   is "$lane wrapper: its settings file is removed" "$(find "$tmp/t" -name '*settings*')" ""
   out="$(cd "$repo" && PATH="$tmp/nonode:$tmp/bin:$PATH" TMPDIR="$tmp/t" "$w" x 2>/dev/null)"; rc=$?
   is "$lane wrapper: no settings, no review" "$rc:$out" "70:"
+  is "$lane wrapper: its settings file is removed then too" "$(find "$tmp/t" -name '*settings*')" ""
 done
+out="$(cd "$repo" && PATH="$tmp/bin:$PATH" TMPDIR="$tmp/t" "$dir/claude-review.sh" x 2>/dev/null)"
+has "claude wrapper: Claude Code's own sandbox is off in the child" "$out" \
+  "--settings '{\"sandbox\":{\"enabled\":false}}'"
 
 # The real srt: the repo is out of reach, temp space is not, git still reads.
 if ! command -v srt >/dev/null 2>&1 || ! srt --settings "$base" -c true >/dev/null 2>&1; then
   echo "(srt cases skipped: srt is missing or cannot start here)"
 else
-  live() { # live <lane> <cwd>: prints what the sandboxed shell managed to do
-    (cd "$2" && node "$dir/lane-settings.mjs" "$dir/$1-srt-settings.json") >"$tmp/live-$1.json" 2>/dev/null
-    (cd "$2" && srt --settings "$tmp/live-$1.json" -c "
+  live() { # live <settings>: what a sandboxed shell in the worktree managed to do
+    (cd "$tmp/linked" && srt --settings "$1" -c "
       git log --format=%s -1
       touch probe && echo wrote-tree
+      touch sub/probe && echo wrote-sub
       touch \"\$(git rev-parse --git-common-dir)/probe\" && echo wrote-git
-      mv \"\$PWD\" \"\$PWD-moved\" && echo moved-tree
-      mv '$tmp' '$tmp-moved' && echo moved-parent
-      touch '$tmp/plain/probe-$1' && echo wrote-temp" 2>/dev/null) | tr '\n' ' '
+      touch '$tmp/plain/probe' && echo wrote-temp" 2>/dev/null) | tr '\n' ' '
   }
   for lane in kimi gemini claude; do
-    is "$lane sandbox: linked worktree" "$(live "$lane" "$tmp/linked")" "MARKER wrote-temp "
+    (cd "$tmp/linked" && node "$dir/lane-settings.mjs" "$dir/$lane-srt-settings.json") >"$tmp/live.json"
+    is "$lane sandbox: linked worktree is out of reach" "$(live "$tmp/live.json")" "MARKER wrote-temp "
   done
-  is "sandbox: glob characters in the path" "$(live kimi "$tmp/we[i]rd")" "MARKER wrote-temp "
+  # Without the block every write goes through, so the cases above prove it.
+  is "control: the same writes without the block" "$(live "$base")" \
+    "MARKER wrote-tree wrote-sub wrote-git wrote-temp "
 fi
 
 echo

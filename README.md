@@ -167,7 +167,8 @@ and supervision rather than model goodwill:
   dirs and temp space, network confined to the Kimi API, OpenCode's model
   catalogs, and loopback (OpenCode 2's local server needs it). Fails closed when srt is missing rather than degrading to an
   unsandboxed run. A checkout in temp space is protected too: each of the
-  three wrappers adds the repo it starts in to the blocked paths
+  three wrappers adds the repo it starts in to the blocked paths, unless that
+  repo is or holds a folder the lane itself has to write to
   ([lane-settings.mjs](delegate-build/sandbox/lane-settings.mjs), checked by
   [lane-settings.test.sh](delegate-build/sandbox/lane-settings.test.sh)).
 - The **Gemini reviewer**, Google's Antigravity CLI running headless, is wrapped

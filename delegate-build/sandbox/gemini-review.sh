@@ -76,8 +76,8 @@ gemini_model="$("$reader" GEMINI_REVIEWER_MODEL)" || exit 78
 # separate session-coordination CLI, not part of this repo; without it both
 # cost nothing. The skills sentence is there because agy loads ~/.agents/skills,
 # delegate-build included.
-preamble="You run READ-ONLY under an OS sandbox: any file write to the repo or \
-outside temp space is mechanically rejected. Command output past about 10 KB is cut in the \
+preamble="You run READ-ONLY under an OS sandbox. Do not write to the repo or \
+anywhere outside temp space: such a write is mechanically rejected. Command output past about 10 KB is cut in the \
 middle. Read a big diff file by file, and a file whose own diff is longer in \
 pieces (pipe it through sed -n '1,150p', then '151,300p', and so on) until you \
 have seen every line. Never run the 'director' CLI or any other \
@@ -115,7 +115,8 @@ fi
 # The checked-in settings plus a write block on the repo under review, which temp
 # space would otherwise leave writable (lane-settings.mjs). No settings, no run.
 settings="$(mktemp "${TMPDIR:-/tmp}/gemini-review-settings-XXXXXX")"
-trap 'rm -f -- "$settings"' EXIT
+err=""
+trap 'rm -f -- "$settings" "$err"' EXIT
 node "$dir/lane-settings.mjs" "$dir/gemini-srt-settings.json" > "$settings" || {
   echo "gemini-review: could not build the sandbox settings; no review ran" >&2
   exit 70
@@ -144,7 +145,6 @@ fi
 # and doctor would show that line in place of the reason. agy's blocked
 # telemetry upload is dropped as noise, by its exact line.
 notes="$(grep '[^[:space:]]' "$err" | grep -vx 'Post "https://play\.googleapis\.com/log": Forbidden' || true)"
-rm -f -- "$err"
 [ -z "$notes" ] || printf '%s\n' "$notes" >&2
 [ "$rc" -eq 0 ] || notes="${notes:+$notes
 }gemini-review: this run failed, exit status $rc"
