@@ -4,6 +4,8 @@
 // Temp space is writable in every review lane, and a branch is often built in a
 // worktree there, so without this the reviewer could change the code it judges.
 // Covers the work tree and, for a linked worktree, the main clone's .git too.
+// The one exception: a repo that is or holds a folder the lane has to write to
+// gets a notice on stderr instead.
 //
 // Node because srt itself runs on it. Any failure exits non-zero with nothing
 // useful on stdout, and the wrapper then starts no review.
@@ -13,7 +15,7 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 
 const note = (text) => console.error(`lane-settings: ${text}`);
-const refuse = (text) => { note(text); process.exit(1); };
+const refuse = (text) => { note(`refused: ${text}`); process.exit(1); };
 const within = (dir, p) => {
   const rel = path.relative(dir, p);
   return rel !== '..' && !rel.startsWith(`..${path.sep}`);
@@ -26,19 +28,30 @@ const settings = JSON.parse(readFileSync(process.argv[2], 'utf8'));
 const { allowWrite, denyWrite } = settings.filesystem;
 const roots = allowWrite.map((p) => realOr(p.replace(/^~(?=\/|$)/, homedir())));
 
+// Without the caller's GIT_* variables, which can name another repo or hide this
+// one, and in English, for the check on the message below.
+const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')));
+env.LC_ALL = 'C';
+
+const cwd = realpathSync.native(process.cwd());
 let dirs = [];
 try {
   dirs = execFileSync(
     'git',
     ['rev-parse', '--path-format=absolute', '--show-toplevel', '--git-common-dir'],
-    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, LC_ALL: 'C' } },
+    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env },
   ).replace(/\n$/, '').split('\n');
 } catch (e) {
   // Only git's own "no repository here" means there is nothing to protect. Any
   // other failure (unsafe ownership, a broken config) can hide a writable repo.
   const why = (e.stderr || e.message).trim();
   if (!/^fatal: not a git repository \(or any/m.test(why)) refuse(`git could not name the repo here: ${why}`);
-  note(`no git repo at ${process.cwd()}, so there is nothing to write-protect`);
+  note(`no git repo at ${cwd}, so there is nothing to write-protect`);
+}
+// A newline in a path or a core.worktree setting makes the answer name something
+// other than the checkout we are in.
+if (dirs.length && (dirs.length !== 2 || !within(realOr(dirs[0]), cwd))) {
+  refuse(`git's answer does not name the checkout at ${cwd}`);
 }
 
 // The native realpath also restores the on-disk letter case, which Seatbelt

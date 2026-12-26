@@ -60,8 +60,19 @@ fi
 added "$tmp/plain";   is "no git repo: nothing added" "$rc:$got" "0:"
 has "no git repo: said on stderr" "$err" "no git repo"
 added "$tmp/we[i]rd/repo";           refused "glob characters in the path: refused" "move the repo"
-GIT_CONFIG_COUNT=bad added "$repo";  refused "git fails for another reason: refused" "GIT_CONFIG_COUNT"
+new_repo "$tmp/badcfg"; echo '[' >>"$tmp/badcfg/.git/config"
+added "$tmp/badcfg";                 refused "git fails for another reason: refused" "bad config"
 added "$repo/.git";                  refused "inside .git, no work tree: refused" "work tree"
+# A newline path whose pieces all exist, so that only the check on git's answer
+# can stop it.
+nl="$tmp/x"$'\n'"y"; new_repo "$nl"; mkdir -p "$tmp/x" "$nl/y/.git"
+added "$nl";                         refused "newline in the path: refused" "does not name"
+new_repo "$tmp/moved"; git -C "$tmp/moved" config core.worktree "$tmp/plain"
+added "$tmp/moved";                  refused "core.worktree points elsewhere: refused" "does not name"
+GIT_CEILING_DIRECTORIES="$repo" added "$repo/sub"
+is "inherited GIT_CEILING_DIRECTORIES is ignored" "$got" "$repo,$repo/.git"
+GIT_DIR="$tmp/moved/.git" GIT_WORK_TREE="$tmp/plain" added "$repo"
+is "inherited GIT_DIR and GIT_WORK_TREE are ignored" "$got" "$repo,$repo/.git"
 
 jq --arg p "$tmp/plain" '.filesystem.allowWrite = [$p]' "$base" >"$tmp/elsewhere.json"
 added "$repo" "$tmp/elsewhere.json"; is "repo outside the writable folders: nothing added" "$rc:$got:$err" "0::"
@@ -90,6 +101,8 @@ for lane in kimi gemini claude; do
   out="$(cd "$repo" && PATH="$tmp/nonode:$tmp/bin:$PATH" TMPDIR="$tmp/t" "$w" x 2>/dev/null)"; rc=$?
   is "$lane wrapper: no settings, no review" "$rc:$out" "70:"
   is "$lane wrapper: its settings file is removed then too" "$(find "$tmp/t" -name '*settings*')" ""
+  out="$(cd "$repo" && PATH="$tmp/bin:$PATH" TMPDIR="$tmp/none" "$w" x 2>/dev/null)"; rc=$?
+  is "$lane wrapper: no temp folder, no review" "$rc:$out" "70:"
 done
 out="$(cd "$repo" && PATH="$tmp/bin:$PATH" TMPDIR="$tmp/t" "$dir/claude-review.sh" x 2>/dev/null)"
 has "claude wrapper: Claude Code's own sandbox is off in the child" "$out" \

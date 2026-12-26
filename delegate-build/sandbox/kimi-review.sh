@@ -4,7 +4,8 @@
 # (@anthropic-ai/sandbox-runtime):
 # writes are confined to OpenCode's own state dirs + temp space, network to the
 # Kimi API and the model catalogs (models.dev, models.opencode.ai). The repo
-# stays readable but not writable, a checkout in temp space included —
+# stays readable but not writable, a checkout in temp space included
+# (lane-settings.mjs, which names the one exception) —
 # OpenCode has no OS-level sandbox of its own, and this lane runs an open-weight
 # model headless, so the boundary must be mechanical, not model judgment.
 # OpenCode 2 runs every session in a server process. --standalone spawns a
@@ -119,7 +120,7 @@ fi
 
 # The checked-in settings plus a write block on the repo under review, which temp
 # space would otherwise leave writable (lane-settings.mjs). No settings, no run.
-settings="$(mktemp "${TMPDIR:-/tmp}/kimi-review-settings-XXXXXX")"
+settings="$(mktemp "${TMPDIR:-/tmp}/kimi-review-settings-XXXXXX")" || exit 70
 trap 'rm -f -- "$settings"' EXIT
 node "$dir/lane-settings.mjs" "$dir/kimi-srt-settings.json" > "$settings" || {
   echo "kimi-review: could not build the sandbox settings; no review ran" >&2

@@ -4,8 +4,8 @@
 # fallback for machines without srt (a Codex main loop has no such fallback and
 # goes without the lane). Wraps headless `claude -p` (model and effort pinned
 # from roster.conf) in srt, mirroring kimi-review.sh: repo readable but not
-# writable, writes confined to Claude's own state dir + temp space, network to
-# the Anthropic API only. Two boundaries: the tool allowlist keeps the reviewer
+# writable (lane-settings.mjs, which names the one exception), writes confined
+# to Claude's own state dir + temp space, network to the Anthropic API only. Two boundaries: the tool allowlist keeps the reviewer
 # read-only at the harness layer, srt repeats it at the OS layer. Reviewers
 # never need write access, so the boundary costs nothing — this is least
 # privilege, not distrust of the reviewer. Bills the Anthropic quota —
@@ -117,7 +117,7 @@ fi
 
 # The checked-in settings plus a write block on the repo under review, which temp
 # space would otherwise leave writable (lane-settings.mjs). No settings, no run.
-settings="$(mktemp "${TMPDIR:-/tmp}/claude-review-settings-XXXXXX")"
+settings="$(mktemp "${TMPDIR:-/tmp}/claude-review-settings-XXXXXX")" || exit 70
 trap 'rm -f -- "$settings"' EXIT
 node "$dir/lane-settings.mjs" "$dir/claude-srt-settings.json" > "$settings" || {
   echo "claude-review: could not build the sandbox settings; no review ran" >&2
