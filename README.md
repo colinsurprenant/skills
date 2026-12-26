@@ -107,9 +107,6 @@ wrap, runs under Claude Code's own permission checks instead.
   Code (`/delegate-build`, which requires Fable or Opus) or Codex
   (`$delegate-build`), with Codex agents pinned from the `CODEX_*` keys; from
   Codex the GPT lane is the main loop's own lineage and is not offered.
-  [review-2026-07-27.md](delegate-build/review-2026-07-27.md) is the
-  adversarial review from its first validation run (written when the skill
-  was still named opus-build);
   [sandbox/](delegate-build/sandbox/) confines the headless review lanes.
 - **[copilot-loop/](copilot-loop/SKILL.md)**: the PR review loop with GitHub
   Copilot, run to spend as few billed Copilot rounds as possible. Where lanes
