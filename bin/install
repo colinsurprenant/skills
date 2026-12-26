@@ -21,8 +21,9 @@
 # linked and no agent file is rendered. A refused copilot-loop link alone fails
 # the run but does not stop the render. copilot-loop's Claude Code link
 # likewise waits on the Claude Code delegate-build link.
-# Before linking, removes links left by the delegate-build rename (opus-build,
-# opus-builder, opus-reviewer) that still name their old target in this clone.
+# Before linking, removes links to files this clone no longer has (opus-build,
+# opus-builder and opus-reviewer from before the delegate-build rename, and the
+# removed iterate command) that still name their old target in this clone.
 # Idempotent and non-clobbering:
 # a link already resolving into this clone is left alone, and anything else
 # occupying a target path is reported, never replaced. Exit status: a link that
@@ -64,24 +65,25 @@ row() { printf '  %-44s %s %s\n' "${1/#$HOME/$tilde}" "$2" "${3:-}"; }
 
 . "$repo/bin/lib/links.sh" || exit 1
 
-# The delegate-build rename left three links under ~/.claude that name paths
-# this clone no longer has. Remove each one that still names its old target;
+# The delegate-build rename and the removal of the iterate command left links
+# under ~/.claude that name paths this clone no longer has (stale_links in
+# bin/lib/links.sh). Remove each one that still names its old target;
 # rm on a symlink acts on the link itself, so a dangling one goes too. Anything
 # else at those paths is not ours, and nothing is linked there any more, so it
 # is left alone without comment.
-migrate_pre_rename() {
+remove_stale_links() {
   local pair old dst found=0
-  for pair in "${pre_rename_links[@]}"; do
+  for pair in "${stale_links[@]}"; do
     old="${pair%%:*}"; dst="$HOME/.claude/$old"
-    is_pre_rename_link "$dst" "${pair#*:}" || continue
+    is_stale_link "$dst" "${pair#*:}" || continue
     found=1
     if rm -f -- "$dst"; then
-      row "$dst" "$OK" "removed pre-rename link"; removed=$((removed+1))
+      row "$dst" "$OK" "removed stale link"; removed=$((removed+1))
     else
-      row "$dst" "$NO" "pre-rename link could not be removed; left alone"; refused=$((refused+1))
+      row "$dst" "$NO" "stale link could not be removed; left alone"; refused=$((refused+1))
     fi
   done
-  [ "$found" = 1 ] || row "pre-rename links" "$OK" "none present"
+  [ "$found" = 1 ] || row "stale links" "$OK" "none present"
 }
 
 # Returns 0 when the link is in place (created or already there), 1 when the
@@ -150,7 +152,7 @@ echo "skills install — $repo"
 
 echo
 echo "Claude Code (required set)"
-migrate_pre_rename
+remove_stale_links
 link CLAUDE.global.md            "$HOME/.claude/CLAUDE.md"
 link audit-directives            "$HOME/.claude/skills/audit-directives"
 # copilot-loop runs its lanes through delegate-build's mechanics, so it is
@@ -165,7 +167,6 @@ link agents/delegate-builder.md  "$HOME/.claude/agents/delegate-builder.md"
 link agents/claude-reviewer.md   "$HOME/.claude/agents/claude-reviewer.md"
 link agents/researcher.md        "$HOME/.claude/agents/researcher.md"
 link agents/scout.md             "$HOME/.claude/agents/scout.md"
-link commands/iterate.md         "$HOME/.claude/commands/iterate.md"
 # Inert until a PreCompact entry in ~/.claude/settings.json names it: this
 # script makes links and never edits that file (SETUP.md, Context strategy).
 link hooks/pre-compact.sh        "$HOME/.claude/hooks/pre-compact.sh"
@@ -243,7 +244,7 @@ if [ "$do_copilot" = 1 ]; then
 fi
 
 echo
-echo "$made created, $kept already in place, $removed pre-rename links removed, $refused left alone."
+echo "$made created, $kept already in place, $removed stale links removed, $refused left alone."
 if [ "$refused" -gt 0 ]; then
   echo "Paths left alone hold your existing content. Fold it into your fork"
   echo "first (see SETUP.md), move the old file away, then rerun."

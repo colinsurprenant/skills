@@ -13,26 +13,35 @@ links_to() { # links_to <link> <absolute expected target>
   [ "$(CDPATH='' cd -P -- "$(dirname "$t")" 2>/dev/null && pwd -P)/$(basename "$t")" = "$2" ]
 }
 
-# The links a pre-rename install created, as <path under ~/.claude>:<old
-# repo-relative target>. bin/install removes them; bin/doctor flags them.
-pre_rename_links=(skills/opus-build:opus-build
-                  agents/opus-builder.md:agents/opus-builder.md
-                  agents/opus-reviewer.md:agents/opus-reviewer.md)
+# The links an earlier install created for files this clone no longer has, as
+# <path under ~/.claude>:<old repo-relative target>: the names from before the
+# delegate-build rename, and the removed iterate command. bin/install removes
+# them; bin/doctor flags them.
+stale_links=(skills/opus-build:opus-build
+             agents/opus-builder.md:agents/opus-builder.md
+             agents/opus-reviewer.md:agents/opus-reviewer.md
+             commands/iterate.md:commands/iterate.md)
 
-# True if <link> is a symlink naming exactly "$repo/<old target>", the path a
-# pre-rename install created. That target is dangling by construction, so only
-# its directory is resolved, physically; a link whose directory does not
-# resolve, or that names anything else (another clone, a live file in this one,
-# a `..` escape), is not ours.
-is_pre_rename_link() { # is_pre_rename_link <link> <repo-relative old target>
-  local t d
+# True if <link> is a symlink naming "$repo/<old target>", the path an earlier
+# install created, and nothing was kept there. The target is missing, and its
+# directory can be too (commands/ held only iterate.md), so the part of the path
+# that still exists is resolved physically and the missing names are put back
+# after it. A link that names anything else (another clone, a `..` below a
+# missing directory) is not ours, and neither is one whose file or skill folder
+# a fork kept. A leftover folder with no SKILL.md does not count as kept: git
+# leaves one behind when it holds untracked files.
+is_stale_link() { # is_stale_link <link> <repo-relative old target>
+  local t d name missing=""
   [ -L "$1" ] || return 1
   t="$(readlink "$1")"
-  case "$t" in
-    /*) ;;
-    *) d="$(CDPATH='' cd -P -- "$(dirname "$1")" 2>/dev/null && pwd -P)" || return 1
-       t="$d/$t" ;;
-  esac
-  d="$(CDPATH='' cd -P -- "$(dirname "$t")" 2>/dev/null && pwd -P)" || return 1
-  [ "$d/$(basename "$t")" = "$repo/$2" ]
+  case "$t" in /*) ;; *) t="$(dirname "$1")/$t" ;; esac
+  while ! d="$(CDPATH='' cd -P -- "$t" 2>/dev/null && pwd -P)"; do
+    name="$(basename "$t")"; t="$(dirname "$t")"
+    case "$name" in
+      .) ;;
+      ..) return 1 ;;
+      *) missing="/$name$missing" ;;
+    esac
+  done
+  [ "$d$missing" = "$repo/$2" ] && [ ! -f "$repo/$2" ] && [ ! -f "$repo/$2/SKILL.md" ]
 }
