@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The ONE reader for roster.conf. Every consumer — bin/roster-render, bin/doctor,
-# the delegate-build review wrappers — goes through this script, so validation,
+# the cross-review lane wrappers — goes through this script, so validation,
 # duplicate handling, empty values and error text have exactly one definition
 # and every consumer fails the same way on the same file.
 #

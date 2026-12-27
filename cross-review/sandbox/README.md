@@ -3,8 +3,8 @@
 Agents here run under OS-level confinement (macOS Seatbelt), scoped by trust
 and supervision rather than model goodwill:
 
-- The delegate-build **Kimi reviewer**, an open-weight model running headless
-  through OpenCode (which has no OS sandbox of its own), is wrapped in
+- The cross-review skill's **Kimi reviewer**, an open-weight model running
+  headless through OpenCode (which has no OS sandbox of its own), is wrapped in
   Anthropic's [`@anthropic-ai/sandbox-runtime`](https://www.npmjs.com/package/@anthropic-ai/sandbox-runtime)
   by [kimi-review.sh](kimi-review.sh):
   repo readable but not writable, writes confined to OpenCode's own state
@@ -32,11 +32,11 @@ and supervision rather than model goodwill:
   defined here, whose agent otherwise adds `--write` and runs workspace-write.
   The plugin's dedicated review commands are user-invocable only, so the skill
   frames the rescue agent as review-only by prompt. Those defaults are pinned
-  in the delegate-build skill's [claude-code.md](../claude-code.md)
+  in the cross-review skill's [claude-code.md](../claude-code.md)
   so a plugin update that widens them gets surfaced, not silently absorbed.
 - The **Claude reviewer** gets the same treatment by
   [claude-review.sh](claude-review.sh),
-  which is the standard Phase 4 Claude path. Sandboxing a reviewer while build
+  which is the standard Claude lane path. Sandboxing a reviewer while build
   subagents write files unsandboxed sounds inconsistent, but it is just least
   privilege: builders need write access to do the job and reviewers never do.
 - From a **Codex** main loop, workers inherit its sandbox, normally

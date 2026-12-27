@@ -266,10 +266,10 @@ codex/opencode snapshots (the gitignored claude-code/ snapshot stays local).
   `# Code Mode`; 2.1.0 also listed `## Available tools`); on 2.1.0 their only
   sentence that bears on a directive was `worktree_remove`'s "Only set this
   when the user has confirmed forced removal." (not re-checked on 2.4.1). Run the probe through the sandboxed lane,
-  `delegate-build/sandbox/kimi-review.sh "<probe>"`: a plain `opencode run`
+  `cross-review/sandbox/kimi-review.sh "<probe>"`: a plain `opencode run`
   on 2.x executes in the background service, outside any sandbox. With Claude
   Code's Bash sandbox on, the wrapper has to start outside it:
-  `delegate-build/claude-code.md`, Phase 4, says how.
+  `cross-review/claude-code.md` says how.
 - [CL4R1T4S](https://github.com/elder-plinius/CL4R1T4S) can corroborate
   model-level prompt language (claude.ai surfaces), but carries no current
   Claude Code harness prompt and is AGPL-3.0 — cross-check against it if

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sandboxed Gemini review lane for delegate-build Phase 4.
+# Sandboxed Gemini review lane of the cross-review skill.
 # Wraps Google's Antigravity CLI, `agy -p` (model pinned from roster.conf), in
 # srt (@anthropic-ai/sandbox-runtime), mirroring kimi-review.sh: the repo is
 # readable but not writable, a checkout in temp space included (lane-settings.mjs,
@@ -85,7 +85,7 @@ gemini_model="$("$reader" GEMINI_REVIEWER_MODEL)" || exit 78
 # here: the same two-layer Director kill as the Kimi lane. Director is my
 # separate session-coordination CLI, not part of this repo; without it both
 # cost nothing. The skills sentence is there because agy loads ~/.agents/skills,
-# delegate-build included.
+# cross-review and delegate-build included.
 preamble="You run READ-ONLY under an OS sandbox. Do not write to the repo or \
 anywhere outside temp space: almost every such write is mechanically rejected. Command output past about 10 KB is cut in the \
 middle. Read a big diff file by file, and a file whose own diff is longer in \
