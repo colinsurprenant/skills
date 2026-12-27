@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sandboxed Kimi review lane for delegate-build Phase 4.
+# Sandboxed Kimi review lane of the cross-review skill.
 # Wraps `opencode run` (model pinned from roster.conf) in srt
 # (@anthropic-ai/sandbox-runtime):
 # writes are confined to OpenCode's own state dirs + temp space, network to the
@@ -52,8 +52,8 @@ fi
 # Resolve the script dir physically FIRST, then walk up: `dirname $0/../..`
 # would be canonicalized textually against the logical path and land in
 # ~/.claude/skills or ~/.agents/skills (the skill dir is reached through the
-# ~/.claude/skills/delegate-build symlink from Claude Code and the
-# ~/.agents/skills/delegate-build symlink from Codex). Two steps, both -P,
+# ~/.claude/skills/cross-review symlink from Claude Code and the
+# ~/.agents/skills/cross-review symlink from Codex). Two steps, both -P,
 # reach the real repo root either way.
 dir="$(CDPATH='' cd -P -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 root="$(CDPATH='' cd -P -- "$dir/../.." && pwd -P)"

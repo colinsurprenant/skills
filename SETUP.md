@@ -45,17 +45,19 @@ under an explicitly requested flag (`--codex`, `--opencode`, `--copilot`,
 `--all`) it exits non-zero as well. Otherwise the exit status is doctor's.
 
 `--codex` does more than link: besides the `AGENTS.md` link it links
-`delegate-build` into `~/.agents/skills`, then `copilot-loop` beside it, and
-renders three Codex agent files (`delegate-builder.toml`, `scout.toml`,
-`researcher.toml`, pinned from the `CODEX_*` keys in `roster.conf`) into
-`~/.codex/agents` as regular files, since Codex refuses symlinked agent files.
+`cross-review` into `~/.agents/skills`, then `delegate-build` and
+`pr-review-loop` beside it, and renders three Codex agent files
+(`delegate-builder.toml`, `scout.toml`, `researcher.toml`, pinned from the
+`CODEX_*` keys in `roster.conf`) into `~/.codex/agents` as regular files, since
+Codex refuses symlinked agent files.
 The delegate-build link is what marks the agent files as this clone's: if it
-is refused or cannot be created, `--codex` links no `copilot-loop`, renders no
-agent files and exits non-zero. The Claude Code `copilot-loop` link likewise
-waits on the Claude Code `delegate-build` link, since copilot-loop runs its
-lanes through delegate-build's mechanics. A plain `bin/install` only
-refreshes the agent files it generated earlier, and only when
-`~/.agents/skills/delegate-build` links into the clone it runs from. If
+is refused or cannot be created, `--codex` renders no agent files and exits
+non-zero. If the `cross-review` link is refused or cannot be created, `--codex`
+adds neither `delegate-build` nor `pr-review-loop`. The Claude Code
+`delegate-build` and `pr-review-loop` links likewise wait on the Claude Code
+`cross-review` link, since both run their lanes through cross-review. A plain
+`bin/install` only refreshes the agent files it generated earlier, and only
+when `~/.agents/skills/delegate-build` links into the clone it runs from. If
 generated files exist but that link is missing or points at another clone, it
 prints one "not refreshed" row, touches nothing and does not fail; if none
 exist it says nothing. It never creates Codex files or the `~/.agents` links.
@@ -74,10 +76,15 @@ refreshes the ones it generated earlier (when `~/.agents/skills/delegate-build`
 links into this clone; see Install). Rerunning `bin/install` also covers a
 pull that introduces a new Claude Code link; with no Codex agent files to
 refresh it is a no-op otherwise, and it ends with the doctor report. A new
-Codex link (such as `~/.agents/skills/copilot-loop`) needs one
+Codex link (such as `~/.agents/skills/cross-review`) needs one
 `bin/install --codex`, since a plain run never creates Codex links; until
 then doctor shows it as an unmet optional row. OpenCode and Copilot CLI links
 work the same way, with their own flags.
+
+`copilot-loop` was renamed `pr-review-loop` and the review lanes moved into a
+new `cross-review` skill, so after a pull that crosses this, run `bin/install`
+(it links both, and removes the old link unless your fork kept that skill), and rerun `bin/install --codex` if you
+use Codex.
 
 The build skill and its agents were renamed to model-agnostic names
 (`opus-build` is now `delegate-build`, `opus-builder` is `delegate-builder`,
@@ -99,13 +106,13 @@ The `iterate` command was removed. After a pull that crosses the removal,
     bin/doctor
 
 Reports which tools are installed, which symlinks resolve into this clone, and
-which delegate-build review lanes are live. Run it again after any step below.
-Its optional Codex rows cover the `~/.agents/skills/delegate-build` and
-`~/.agents/skills/copilot-loop` links and each generated agent file, checked
-whole against `roster.conf` and the `agents/*.md` bodies (drift names
-`bin/install --codex` as the fix). With `codex` on PATH and neither of those
-links nor any generated file, they collapse to one row saying
-delegate-build is not installed for Codex; without `codex` on
+which review lanes are live. Run it again after any step below.
+Its optional Codex rows cover the `~/.agents/skills/cross-review`,
+`~/.agents/skills/delegate-build` and `~/.agents/skills/pr-review-loop` links
+and each generated agent file, checked whole against `roster.conf` and the
+`agents/*.md` bodies (drift names `bin/install --codex` as the fix). With
+`codex` on PATH and none of those links nor any generated file, they collapse
+to one row saying the skills are not installed for Codex; without `codex` on
 PATH, the link rows stay and the agent-file rows give way to one row saying
 Codex is not installed.
 `bin/doctor --deep` also sends one real prompt through each of the Kimi and
@@ -121,6 +128,7 @@ required checks, so a Claude-only install exits 0.
     mkdir -p ~/.claude/skills ~/.claude/agents ~/.claude/hooks
     ln -s "$REPO/CLAUDE.global.md"            ~/.claude/CLAUDE.md
     ln -s "$REPO/audit-directives"            ~/.claude/skills/audit-directives
+    ln -s "$REPO/cross-review"                ~/.claude/skills/cross-review
     ln -s "$REPO/delegate-build"              ~/.claude/skills/delegate-build
     ln -s "$REPO/agents/delegate-builder.md"  ~/.claude/agents/delegate-builder.md
     ln -s "$REPO/agents/claude-reviewer.md"   ~/.claude/agents/claude-reviewer.md
@@ -129,12 +137,12 @@ required checks, so a Claude-only install exits 0.
     ln -s "$REPO/hooks/pre-compact.sh"        ~/.claude/hooks/pre-compact.sh
     ln -s "$REPO/away-mode"                   ~/.claude/skills/away-mode
     ln -s "$REPO/hooks/away-mode.sh"          ~/.claude/hooks/away-mode.sh
-    ln -s "$REPO/copilot-loop"                ~/.claude/skills/copilot-loop
+    ln -s "$REPO/pr-review-loop"              ~/.claude/skills/pr-review-loop
 
-copilot-loop runs its lanes through delegate-build's mechanics, so its link
-belongs only beside a `delegate-build` link into this same clone.
-`bin/install` checks that before making the link; these commands do not, so
-make the last one only when the `delegate-build` link above points here.
+delegate-build and pr-review-loop run their lanes through cross-review, so
+their links belong only beside a `cross-review` link into this same clone.
+`bin/install` checks that before making them; these commands do not, so make
+those two only when the `cross-review` link above points here.
 
 The `hooks/pre-compact.sh` link does nothing until a settings entry names it:
 see Context strategy below. The `hooks/away-mode.sh` link is the same: see
@@ -176,10 +184,10 @@ session and look for "Home copilot-instructions.md" under the User group.
 ## Optional: delegate-build on Codex
 
 `bin/install --codex` also makes delegate-build runnable from a Codex main
-loop: it links the skill into `~/.agents/skills/delegate-build` (and
-`copilot-loop`, which uses delegate-build's lanes, beside it) and renders
-three agent files, `delegate-builder.toml`, `scout.toml` and `researcher.toml`,
-into `~/.codex/agents`. They are generated from the `CODEX_*` keys in
+loop: it links the skill into `~/.agents/skills/delegate-build` (with
+`cross-review`, which holds the review lanes, and `pr-review-loop`, which uses
+them, beside it) and renders three agent files, `delegate-builder.toml`,
+`scout.toml` and `researcher.toml`, into `~/.codex/agents`. They are generated from the `CODEX_*` keys in
 `roster.conf` plus the bodies of `agents/*.md`, so the instructions have one
 source. Codex refuses symlinked agent files, which is why these are real files,
 refreshed by a plain `bin/install` after a pull (only ones it generated
@@ -187,22 +195,23 @@ earlier, and only when `~/.agents/skills/delegate-build` links into the clone
 you run it from; it never creates them). The manual equivalent:
 
     mkdir -p ~/.agents/skills
+    ln -s "$REPO/cross-review"   ~/.agents/skills/cross-review
     ln -s "$REPO/delegate-build" ~/.agents/skills/delegate-build
     "$REPO/bin/roster-render" --codex ~/.codex/agents
-    ln -s "$REPO/copilot-loop"   ~/.agents/skills/copilot-loop
+    ln -s "$REPO/pr-review-loop" ~/.agents/skills/pr-review-loop
 
 Since 0.176.0, Codex shows the model each skill's name and path without its
-description, so a skill meant to start on its own, like `copilot-loop`, has
+description, so a skill meant to start on its own, like `pr-review-loop`, has
 only its name to be picked by. To send the descriptions again, set this in
 `~/.codex/config.toml` (checked on 0.179.0):
 
     [features]
     omit_skill_descriptions = false
 
-As in the Claude Code set, `bin/install --codex` makes the `copilot-loop` link
-and renders the agent files only when the `delegate-build` link points into
-this clone; these commands do not check, so run the last two only when it
-does.
+As in the Claude Code set, `bin/install --codex` makes the `delegate-build` and
+`pr-review-loop` links only when the `cross-review` link points into this clone,
+and renders the agent files only when the `delegate-build` link does; these
+commands do not check, so run each only when the link it waits on does.
 
 `bin/roster-render --codex <dir> [--check] [--refresh]` renders into any
 directory you name, and `--claude <dir> [--check]` does the same for the four
@@ -223,9 +232,10 @@ stops before Phase 1, since commits and the lane wrappers need escalation;
 under full access with no sandbox it proceeds, since nothing needs escalation.
 Workers inherit the main loop's sandbox, so the scout and researcher are
 read-only by their instructions only.
-[delegate-build/codex.md](delegate-build/codex.md) covers the rest: approvals,
-escalating the lane wrappers out of Codex's sandbox, and why the
-GPT lane is not offered from Codex.
+[delegate-build/codex.md](delegate-build/codex.md) covers the workflow's side
+and [cross-review/codex.md](cross-review/codex.md) the rest: approvals,
+escalating the lane wrappers out of Codex's sandbox, and why the GPT lane is
+not offered from Codex.
 
 ## Optional: status line
 
@@ -657,11 +667,12 @@ its own procedure for one of these writes it into its absence file. Turning
 away mode on or off by remote message is not in this version either, and no
 absence file can add it.
 
-## Optional: delegate-build review lanes
+## Optional: review lanes
 
-delegate-build Phase 4 runs whichever of these are installed and reports the
-ones it skipped. None is required; with none of them the phase falls back to
-the in-session `claude-reviewer` agent (Claude Code only) or is skipped. Lanes
+The `cross-review` skill runs whichever of these are installed and reports the
+ones it skipped; delegate-build and pr-review-loop go through it. None is
+required; with none of them the review falls back to the in-session
+`claude-reviewer` agent (Claude Code only) or is skipped. Lanes
 are named by model family (Claude, GPT, Kimi, Gemini); the model inside a lane is
 pinned in `roster.conf` and can change without renaming the lane. The path
 that reaches it is fixed in code (the Codex plugin, the sandboxed `claude` and
@@ -669,8 +680,8 @@ that reaches it is fixed in code (the Codex plugin, the sandboxed `claude` and
 
 | Lane | Needs | Notes |
 | --- | --- | --- |
-| GPT (via Codex) | the `openai/codex-plugin-cc` Claude Code plugin, plus the `codex` CLI on PATH, logged in | read-only only because the request says review-only. The lane dispatches the plugin's own `/codex:rescue` command, not one defined here: the plugin's dedicated `/codex:review` commands are user-invocable only, so delegate-build frames the fix-capable rescue agent as review-only by prompt; without that framing the rescue agent adds `--write` and runs workspace-write |
-| Kimi (via OpenCode) | `opencode` 2.x, a Kimi provider, and `srt` | model and optional reasoning variant pinned from `roster.conf` at the repo root; change the slug there if your provider spells it differently, and add that provider's API host to `network.allowedDomains` in `delegate-build/sandbox/kimi-srt-settings.json`, or the sandbox blocks it. OpenCode 2's local server needs loopback, so the sandbox lets the reviewer listen on any interface and connect out to localhost, which reaches every service listening there. The sandbox keeps the reviewer off your files and the open internet; it is not a boundary against a deliberate escape through a local service. It does block the OpenCode service password and the Claude Code IDE and Antigravity session tokens, the three known routes to an unsandboxed agent |
+| GPT (via Codex) | the `openai/codex-plugin-cc` Claude Code plugin, plus the `codex` CLI on PATH, logged in | read-only only because the request says review-only. The lane dispatches the plugin's own `/codex:rescue` command, not one defined here: the plugin's dedicated `/codex:review` commands are user-invocable only, so cross-review frames the fix-capable rescue agent as review-only by prompt; without that framing the rescue agent adds `--write` and runs workspace-write |
+| Kimi (via OpenCode) | `opencode` 2.x, a Kimi provider, and `srt` | model and optional reasoning variant pinned from `roster.conf` at the repo root; change the slug there if your provider spells it differently, and add that provider's API host to `network.allowedDomains` in `cross-review/sandbox/kimi-srt-settings.json`, or the sandbox blocks it. OpenCode 2's local server needs loopback, so the sandbox lets the reviewer listen on any interface and connect out to localhost, which reaches every service listening there. The sandbox keeps the reviewer off your files and the open internet; it is not a boundary against a deliberate escape through a local service. It does block the OpenCode service password and the Claude Code IDE and Antigravity session tokens, the three known routes to an unsandboxed agent |
 | Gemini (via Antigravity, on trial) | `agy` on PATH, signed in once interactively, a Google AI plan that includes the pinned model, and `srt` | model pinned from `roster.conf` at the repo root, as an id from `agy models` that carries the effort. Written and tested against `agy` 1.6.4. The sandbox confines writes to temp space, and outbound network to three Google API hosts and localhost; the localhost and listening limits described for Kimi apply here too. `agy` needs two `srt` switches the other lanes do not. `enableWeakerNetworkIsolation` lets it check TLS certificates through macOS's trust service, which `srt` documents as a possible way for data to leak out. `allowPty` gives it the pseudo-terminal it runs commands in, and `srt`'s rule for that also reaches your other open terminals. The wrapper never uses your prepaid AI credits: past the plan's quota the lane stops. The lane sends the code it reads to Google. With telemetry on for your account, Google may use those sessions to improve its models and its staff may read them, so check **Enable Telemetry** under `/config` in `agy` before you point it at private code |
 | Claude (sandboxed, opt-in) | `claude` on PATH and `srt` | model and effort pinned from `roster.conf` at the repo root |
 
@@ -687,7 +698,7 @@ would run without running it, so a pin can be checked on a machine without
 srt.
 
 From a Codex main loop, the Kimi, Gemini and Claude lanes run the same
-wrappers through `~/.agents/skills/delegate-build/sandbox/`, each escalated
+wrappers through `~/.agents/skills/cross-review/sandbox/`, each escalated
 out of Codex's sandbox because srt cannot start inside it. The GPT lane is
 that loop's own lineage and is not offered, and there is no in-session Claude
 fallback.
@@ -699,10 +710,10 @@ degrading to an unsandboxed run:
 
 Those wrappers also neutralize Director, a separate session-coordination CLI
 of mine that is not part of this repo. If you don't have it, that wiring costs
-nothing and can stay as it is. The workflow's Phase 5 combo-log note runs
-`director emit` when Director is on PATH and otherwise goes at the end of the
-run's summary; the swap procedure in [ROSTER.md](ROSTER.md) also runs
-`director emit`.
+nothing and can stay as it is. The combo-log note that a delegate-build run or
+a standalone cross-review writes runs `director emit` when Director is on PATH
+and otherwise goes at the end of the run's summary; the swap procedure in
+[ROSTER.md](ROSTER.md) also runs `director emit`.
 
 ## Optional: Claude Code Bash sandbox
 
@@ -738,7 +749,7 @@ don't run Director).
 This sandbox and the review lanes' own cannot nest. The Kimi, Gemini and Claude
 lanes start `srt` themselves and the GPT lane runs in the Codex plugin's own
 sandbox, and neither can start inside this one. With this setting on,
-delegate-build asks to run each lane's command outside it. A lane you refuse is
+cross-review asks to run each lane's command outside it. A lane you refuse is
 skipped, and so is every external lane if you set
 `sandbox.allowUnsandboxedCommands` to `false` without covering the lane commands
 in `excludedCommands`. `bin/doctor --deep` starts the Kimi and Gemini lanes, so

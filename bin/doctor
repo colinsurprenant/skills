@@ -11,7 +11,7 @@
 #
 # Usage: bin/doctor [--deep]
 #   --deep also runs live probes: one real prompt through each of the Kimi and
-#   Gemini lanes (delegate-build/sandbox/{kimi,gemini}-review.sh, 120 s limit
+#   Gemini lanes (cross-review/sandbox/{kimi,gemini}-review.sh, 120 s limit
 #   each) and the GPT_REVIEWER_* and CODEX_* pins checked against `codex debug
 #   models`. Needs network, spends a little plan usage on the two prompts, and
 #   can take up to a few minutes.
@@ -130,9 +130,10 @@ run_limited() {
 
 # probe_error_line <file>…: the first line worth showing from a failed probe:
 # ANSI stripped, blanks dropped, the wrapper's own banner and opencode's benign
-# "Error starting FSEvents stream" (SKILL.md) skipped, then the first line that
-# reads like an error, else the last line left, else "no output". An error that
-# opens a JSON object ("Error: {") takes its next few lines too, joined.
+# "Error starting FSEvents stream" (cross-review/SKILL.md) skipped, then the
+# first line that reads like an error, else the last line left, else "no
+# output". An error that opens a JSON object ("Error: {") takes its next few
+# lines too, joined.
 probe_error_line() {
   local esc line
   esc="$(printf '\033')"
@@ -158,7 +159,7 @@ probe_lane() {
   local label="$1" wrapper="$2" pin="$3" secs=120 rc out err
   out="$deep_tmp/$wrapper.out"; err="$deep_tmp/$wrapper.err"
   run_limited "$secs" "$out" "$err" \
-    env TMPDIR="$deep_tmp" "$repo/delegate-build/sandbox/$wrapper" \
+    env TMPDIR="$deep_tmp" "$repo/cross-review/sandbox/$wrapper" \
     "Reply with exactly PONG and nothing else."
   rc=$?
   if [ "$rc" = 124 ]; then
@@ -266,20 +267,23 @@ check_link "$HOME/.claude/CLAUDE.md" CLAUDE.global.md "behavior file will not lo
 echo
 echo "Wiring — symlinks into this clone"
 check_link "$HOME/.claude/skills/audit-directives" audit-directives
+check_link "$HOME/.claude/skills/cross-review" cross-review
 check_link "$HOME/.claude/skills/delegate-build" delegate-build
-check_link "$HOME/.claude/skills/copilot-loop" copilot-loop
+check_link "$HOME/.claude/skills/pr-review-loop" pr-review-loop
 check_link "$HOME/.claude/agents/delegate-builder.md" agents/delegate-builder.md
 check_link "$HOME/.claude/agents/claude-reviewer.md" agents/claude-reviewer.md
 check_link "$HOME/.claude/agents/researcher.md" agents/researcher.md
 check_link "$HOME/.claude/agents/scout.md" agents/scout.md
-# Links to files this clone no longer has: the names from before the
-# delegate-build rename, and the removed iterate command. One that still names
-# its old target in this clone is stale: that target is gone, and the link can
-# keep the old name listed. Anything else at those paths is not ours, and bin/install leaves
-# it alone too. A clean state is one summary row, a stale link is one row each.
+# Links to files this clone no longer has: the names from before the renames,
+# and the removed iterate command. One that still names its old target in this
+# clone is stale: that target is gone, and the link can keep the old name
+# listed. Anything else at those paths is not ours, and bin/install leaves it
+# alone too. A clean state is one summary row, a stale link is one row each.
 stale=0
 for pair in "${stale_links[@]}"; do
-  old_link="$HOME/.claude/${pair%%:*}"
+  old_link="$HOME/${pair%%:*}"
+  # A Codex link is optional here as everywhere, so a stale one is too.
+  case "$pair" in .agents/*) required=0 ;; *) required=1 ;; esac
   if is_stale_link "$old_link" "${pair#*:}"; then
     row "${old_link/#$HOME/$tilde}" "$NO" "stale link; run bin/install"; miss; stale=1
   fi
@@ -287,26 +291,30 @@ done
 [ "$stale" = 1 ] || { row "stale links" "$OK" "none"; ok=$((ok+1)); }
 required=0
 check_link "$HOME/.codex/AGENTS.md" AGENT_BEHAVIOR.md "optional: Codex CLI behavior file"
-# delegate-build for Codex is the skill link plus the generated agent files,
-# with the copilot-loop link beside it. On a machine with codex but none of
-# them (nothing at either link path, and no file bin/roster-render generated in
-# ~/.codex/agents), it was never installed, and one row says so instead of two
-# missing links and three missing files.
+# The Codex skills are three links, cross-review, delegate-build and
+# pr-review-loop, plus delegate-build's generated agent files. On a machine
+# with codex but none of them (nothing at any of the three link paths, and no
+# file bin/roster-render generated in ~/.codex/agents), they were never
+# installed, and one row says so instead of three missing links and three
+# missing files.
 # roster-render --codex --refresh --check prints nothing unless a generated file
 # is there, so any output at all means one is.
 codex_skill="$HOME/.agents/skills/delegate-build"
 codex_unused=0
-codex_loop="$HOME/.agents/skills/copilot-loop"
+codex_review="$HOME/.agents/skills/cross-review"
+codex_loop="$HOME/.agents/skills/pr-review-loop"
 if have codex && [ ! -e "$codex_skill" ] && [ ! -L "$codex_skill" ] \
+   && [ ! -e "$codex_review" ] && [ ! -L "$codex_review" ] \
    && [ ! -e "$codex_loop" ] && [ ! -L "$codex_loop" ] \
    && [ -z "$("$repo/bin/roster-render" --codex "$HOME/.codex/agents" --refresh --check 2>&1)" ]; then
   codex_unused=1
 fi
 if [ "$codex_unused" = 1 ]; then
-  row "delegate-build not installed for Codex" "$NO" "optional: bin/install --codex"; miss
+  row "skills not installed for Codex" "$NO" "optional: bin/install --codex"; miss
 else
+  check_link "$codex_review" cross-review "optional: cross-review skill for Codex (bin/install --codex)"
   check_link "$codex_skill" delegate-build "optional: delegate-build skill for Codex (bin/install --codex)"
-  check_link "$codex_loop" copilot-loop "optional: copilot-loop skill for Codex (bin/install --codex)"
+  check_link "$codex_loop" pr-review-loop "optional: pr-review-loop skill for Codex (bin/install --codex)"
 fi
 check_link "$HOME/.config/opencode/AGENTS.md" AGENT_BEHAVIOR.md "optional: OpenCode behavior file"
 check_link "$HOME/.copilot/copilot-instructions.md" AGENT_BEHAVIOR.md "optional: Copilot CLI behavior file"
@@ -317,7 +325,7 @@ echo "roster.conf — every model and effort on this machine"
 # surfaces it feeds honest. The agent rows come from bin/roster-render --check,
 # which owns the role-to-file mapping; the Codex agent file rows come from
 # bin/roster-render --codex --check, which compares each whole file; the lane
-# rows echo the pins the delegate-build wrappers read, so a swap that missed a
+# rows echo the pins the cross-review wrappers read, so a swap that missed a
 # wrapper shows up here.
 required=1
 if [ ! -f "$repo/roster.conf" ]; then
@@ -575,7 +583,7 @@ else
 fi
 
 echo
-echo "delegate-build Phase 4 review lanes"
+echo "Review lanes (cross-review)"
 lanes=0
 # Every pin below comes from the same one reader. A file-level fault was already
 # reported once in the roster section, so these rows defer to it instead of
@@ -658,11 +666,12 @@ else
   need=""; have agy || need="agy"; have srt || need="${need:+$need and }srt"
   row "Gemini (via Antigravity)" "$NO" "needs $need"
 fi
-# The Claude lane bills Anthropic tokens: opt-in under the skill's lane policy
-# (SKILL.md, and the mechanics file for the harness in use), never part of the
-# no-cost roster the lane count announces. The in-session claude-reviewer agent
-# named in the fallback row is a Claude Code feature; a Codex main loop has no
-# such fallback and simply goes without this lane when srt is missing.
+# The Claude lane bills Anthropic tokens: opt-in under the lane policy
+# (cross-review/SKILL.md and the mechanics file for the harness in use), never
+# part of the no-cost roster the lane count announces. The in-session
+# claude-reviewer agent named in the fallback row is a Claude Code feature; a
+# Codex main loop has no such fallback and simply goes without this lane when
+# srt is missing.
 if [ "$claude_pinned" = 0 ]; then
   row "Claude (sandboxed, opt-in)" "$NO" "$claude_pin"; claude_lane="retired"
 elif have claude && have srt; then

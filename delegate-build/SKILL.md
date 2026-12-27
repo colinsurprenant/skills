@@ -8,10 +8,10 @@ description: Split build workflow for a judgment-tier main loop (Fable or Opus i
 Before anything else, read the mechanics file for your harness, beside this
 SKILL.md: `claude-code.md` in Claude Code, `codex.md` in Codex. It holds the
 main-loop model gate, which you apply BEFORE announcing anything, and every
-dispatch and lane-invocation mechanic this file leaves out. This file names
-roles (builder, scout, researcher, review lanes by lineage); the mechanics
-file says which agent and which command fills each. If the SKILL.md text you
-were given looks truncated, read SKILL.md from disk.
+dispatch mechanic this file leaves out. This file names roles (builder, scout,
+researcher); the mechanics file says which agent fills each. The review lanes
+and their commands are the `cross-review` skill's (Phase 4). If the SKILL.md
+text you were given looks truncated, read SKILL.md from disk.
 
 Why this exists: context continuity. A long build fills a main loop with
 reads, edits, and test output until it cycles into fresh sessions that
@@ -138,121 +138,20 @@ cycles, so at most four lane rounds in all. Then stop; a round the user
 explicitly asks for past that is outside the bound (Phase 5).
 
 First, commit the Phase-3-approved tree (or name the head if already
-committed). Right after, announce the roster in plain text, naming that head
-SHA and its base: the merge base with the PR's target branch on the breadth
-pass, the last lane-reviewed head on a fix review. Every lane request carries
-both. Every INSTALLED no-cost lane runs once on each reviewed head (the Claude
-lane only if the user opted in). The lane of this loop's own lineage is opt-in
-where the mechanics file offers a path to it, and otherwise skipped with kind
-`<lane>:own-lineage`. No fixes land between lanes.
+committed).
 
-Every lane request, breadth pass and fix review alike, carries this method
-block verbatim, after the base, the head and what the review is for:
-
-> Method: start from the diff. List the changed files first (`git diff
-> --stat <base>...<head>`, over the range this request names) and cover
-> each one, so a large file does not crowd out the rest.
-> Go through every changed file and every hunk, in order. Do not skip a file
-> because it looks minor: docs, specs, skill files, scripts, `bin/`, config
-> and tests all count. For each hunk, ask what goes wrong when this code runs
-> or this text is followed: wrong logic; an unhandled edge case or error
-> path; a security or trust-boundary gap; a concurrency or resource leak; a
-> broken contract with callers, with data formats, or with another part of
-> this same change; prose (docs, comments, specs, help text) that
-> contradicts the code or another part of the change, including counts,
-> dates, names and paths the change made stale. When a judgment depends on
-> code outside the diff, narrow with grep and glob, then read the exact
-> lines.
-> Record each finding as soon as you have evidence for it. Do not cap the
-> number of findings and do not drop one because others seem more important.
-> Bar: each finding is a concrete defect a maintainer would want fixed before
-> merge: a wrong behavior, a misleading contract or doc, a real risk. Not
-> style, naming or formatting preferences.
-> Report one entry per finding: file:line, severity (high, medium or low),
-> the defect in one sentence, a concrete failure scenario, and the file:line
-> you read that shows it.
-
-Add no word cap, top-N or "most severe only" to it: bound the form, never the
-count. Copilot's PR review excludes `bin/` by default, so a lane is the only
-line-level reviewer that code gets. Why: in a 2026-10 sample of 45 PRs, lanes
-asked for a capped, ranked report returned 1 to 9 findings each, and Copilot
-then found on the same heads most of what it reported in round one without
-any lane having raised it (13 of 21 where the logs recorded the overlap). In
-a backtest on 12 of those PRs, one uncapped `gpt-6.1-sol` pass with this
-method, before the two additions below, caught 47% of Copilot's round-one
-findings, against 29% for a capped ranked pass. The file-list line and the
-stale-facts clause were added after the backtest, aimed at its two
-misses, and are untested. Sources:
-`notes/copilot-review-gap-2026-10.md`.
+The lanes are the `cross-review` skill's. Read its `SKILL.md` and, beside it,
+the mechanics file for your harness (`claude-code.md` or `codex.md`), in
+`~/.claude/skills/cross-review/` in Claude Code or
+`~/.agents/skills/cross-review/` in Codex. They say which lanes run, how skips
+are announced, how the request is composed and how the reports are read. You
+are the skill that calls it: when to run, what to fix, the bounds and the
+record are set here, in Phases 4 and 5. The breadth pass takes the merge base
+with the PR's target branch as its base.
 
 Stakes decide whether this phase runs and whether to escalate to the expensive
-review the mechanics file names, if it names one, never which no-cost lanes
-run: none of them costs Anthropic tokens.
-
-`roster.conf` at the repo root is the single place models and efforts are set.
-`bin/doctor` reports which lanes are live; it is not on PATH, so the mechanics
-file gives the path that resolves it. An absent tool is a legitimate lane skip
-only as a VERIFIED fact: before calling a lane absent, run the check in THIS
-session (doctor, or the lane's own `command -v` / plugin lookup) and name it.
-In the announcement, name every skipped lane and its kind: "not installed",
-"installed but the harness is down", "own-lineage" and "denied" (its run was
-refused by the approval step) are different facts.
-Dropping an INSTALLED no-cost lane is a judgment call the user can veto, never
-silent scaling. If no external lane is available, say so and offer the
-in-session fallback the mechanics file names, if it names one (Anthropic-billed,
-ask first), or skip the phase.
-
-- **GPT**: the mechanics file says how to invoke it, pin it and confine it.
-- **Kimi (via OpenCode)**: the wrapper pins the model (and optional `#variant`
-  effort) from `roster.conf` and runs OpenCode 2's `opencode run --standalone`
-  under srt: writes confined to OpenCode's state dirs and temp space, network
-  to the Kimi API and model catalogs, plus listening on any interface and
-  connecting out to loopback (OpenCode 2's private server needs it, so the
-  lane does not contain a deliberate escape through a local service; the
-  OpenCode service password and the Claude Code IDE and Antigravity session
-  tokens stay unreadable), repo
-  read-only: every wrapper write-protects the checkout it is started in, temp
-  space included, so start it there. The exception is a checkout that is or
-  holds a folder the lane itself writes to (OpenCode's state dirs, `~/.claude`
-  for Claude; a dotfiles repo in `$HOME` holds both): that folder stays
-  writable, and the wrapper says so on stderr. A wrapper that cannot set the
-  block up exits 70 with the reason, and no review ran. If srt is missing the
-  wrapper refuses;
-  report it and let the user decide, never fall back to a bare
-  `opencode run`. "Error starting FSEvents stream" is benign sandbox noise.
-  On OpenCode 2 a refused permission returns an error to the reviewer and the
-  run goes on (1.x's run-killing auto-reject is gone), but still instruct it:
-  read-only tools, and it MUST end with the deliverable. The wrapper tees
-  stdout to a temp report file (path on stderr at launch), so a finished
-  review survives a killed run.
-- **Gemini (via Antigravity)**, on trial since 2026-12-25: the wrapper pins the
-  model from `roster.conf` (the id carries the effort) and runs Google's `agy -p`
-  under srt: writes confined to temp space, network to three Google API hosts,
-  plus listening on any interface and connecting out to loopback, repo read-only
-  as for Kimi, agy's file-writing tool denied as well, prepaid AI credits never used. Three
-  limits: a deliberate escape through a local service is not contained (as for
-  Kimi); srt's trustd switch, which agy needs for TLS, is a possible
-  exfiltration path by srt's own documentation; and srt's pseudo-terminal
-  switch, which agy needs for every command, reaches the user's other open
-  terminals. It sends the code it reads to Google under the user's own account
-  settings. If srt is missing the wrapper refuses; report it and let the user
-  decide, never fall back to a bare `agy -p`, which edits files without asking.
-  A refused tool can make agy exit 0 with no output: the wrapper turns that into
-  a failure, so report the lane as down, never as "no findings". It tees stdout
-  like Kimi, and ends the saved report with agy's notices and any failed exit
-  status: a refused tool named there means the report may be partial, so say so.
-  A run killed from outside (a timeout, a stopped task) gets no such ending:
-  treat what it saved as partial.
-- **Claude (OPT-IN — costs Anthropic tokens)**: the wrapper runs headless
-  `claude -p` under srt, pinned to the model and effort in `roster.conf`,
-  read-only at two layers (tool allowlist + OS boundary; when the repo is
-  `~/.claude` itself or holds it, that folder is where the lane keeps its state,
-  so only the allowlist holds there), all MCP
-  disabled, the same two-layer Director kill as the Kimi lane. Its rubric is the body of
-  `agents/claude-reviewer.md`, and it tees stdout like Kimi. If srt is missing,
-  take the in-session fallback the mechanics file names and say so; with none,
-  the lane is unavailable, and say so. It bills Anthropic tokens, so it is not
-  in the default roster: offer it when the user wants an Anthropic-grade pass.
+review this skill's mechanics file names, if it names one, never which no-cost
+lanes run: none of them costs Anthropic tokens.
 
 Skipping this phase is allowed only for a change that is low-stakes on every
 axis: trust (auth, ownership, input validation, secrets, public routes),
@@ -295,14 +194,10 @@ Review the result as in Phase 3; that review may send back at most one narrow
 correction to the same builder, never a new order. Commit the fix tree and
 announce the base (the last lane-reviewed head) and the new head.
 
-Then the fix review: every installed no-cost lane (the Claude lane only if the
-user opted in) on the fix range, base to new head, with the merge base named
-for context. Each request carries the findings this cycle fixed, every
-lane's and not only its own, carries Phase 4's method block, and asks for: a
-fixed / still-open verdict on each, since base and head alone cannot certify a
-closure or separate a regression from an unrelated new issue; defects in the
-code the fix wrote or changed, and in callers of what it changed; and the same
-defect class elsewhere in the change. Adjudicate its output:
+Then the fix review, through `cross-review` again, on the fix range: base the
+last lane-reviewed head, head the fix commit, `--merge-base` the merge base,
+and `--fixes-file` listing the findings this cycle fixed. Adjudicate its
+output:
 
 - A finding rejected in triage and re-raised is re-rejected without a new
   cycle; the per-lane tallies cover the breadth pass only, so the combo-log
@@ -322,7 +217,7 @@ as outside the bound.
 
 Summarize: what shipped, who reviewed what, which findings were rejected and
 why, and which were deferred as outside the change (a PR description lists
-those too; see the `copilot-loop` skill). A run that skipped Phase 4 or had
+those too; see the `pr-review-loop` skill). A run that skipped Phase 4 or had
 no lane says plainly that no lane read the change.
 
 Then capture the run's tallies to the combo log, always: one

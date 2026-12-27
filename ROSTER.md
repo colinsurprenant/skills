@@ -69,7 +69,7 @@ to a review of that orchestrator's builders' work, and it bills the same quota
 the orchestrator runs on. From a Codex main loop the own-lineage lane is GPT,
 and it is not offered yet: no sandboxed path to it exists that neither bills
 nor writes a Codex trust entry. Kimi, Gemini and Claude (opt-in) run from
-Codex through the `delegate-build/sandbox/*.sh` wrappers, escalated because
+Codex through the `cross-review/sandbox/*.sh` wrappers, escalated because
 srt cannot start inside Codex's sandbox.
 
 `$KIMI_REVIEWER_VARIANT` is opencode's provider-specific reasoning effort (the
@@ -117,9 +117,9 @@ One surface to edit, two to run, and `bin/install` to deliver the Codex copies:
   review lanes against what is actually installed, and prints the pins each
   lane will use. It also verifies the installed Codex agent files whole (a
   changed body or description is drift, not only a changed model or effort).
-  With `codex` on PATH and none of the two skill links (delegate-build,
-  copilot-loop) nor any generated file, it prints one optional
-  "delegate-build not installed for Codex" row instead.
+  With `codex` on PATH and none of the three skill links (cross-review,
+  delegate-build, pr-review-loop) nor any generated file, it prints one optional
+  "skills not installed for Codex" row instead.
 
 Nothing parses `roster.conf` itself: `bin/roster-get` is the one reader every
 consumer goes through (`--file <path>` points it at another roster, for tests),
@@ -128,8 +128,8 @@ definition and a broken roster fails identically in roster-render, doctor and
 the review wrappers.
 
 Everything else reads `roster.conf` at run time and needs no sync: the
-delegate-build GPT lane resolves it through the skill symlink before dispatching
-`/codex:rescue`, and the `delegate-build/sandbox/*.sh` wrappers read it on every
+cross-review GPT lane resolves it through the skill symlink before dispatching
+`/codex:rescue`, and the `cross-review/sandbox/*.sh` wrappers read it on every
 invocation. `bin/doctor` reads it too, so doctor itself never names a model.
 Run it after every swap. Prose promises drift; doctor does not.
 
@@ -146,20 +146,25 @@ Roster decisions run on recorded outcomes, not memory. Capture is
 unconditional; analysis is on demand (a `researcher` dispatch over the log
 when a decision needs it).
 
-Emit one note per delegate-build run at Phase 5 close, and one for any notable
-singleton outcome (a bounced work order, a researcher spot-check result):
+Emit one note per delegate-build run at Phase 5 close, one per standalone
+cross-review (one you asked for directly, with `build=none orders=0`), and one
+for any notable singleton outcome (a bounced work order, a researcher
+spot-check result):
 
     director emit --type note --area combo-log "<task>: build=<model> orders=<n> bounced=<n> fix_cycles=<n> fix_review=<n>; lane <name>: submitted=<n> accepted=<n> rejected=<n> unique=<n>; lane <name>: ...; skips=<lane:kind|none>; note=<one line>"
 
 `director` is a separate session-coordination CLI that is not part of this
 repo. The swap procedure's `director emit` step depends on it; without it,
-delegate-build puts the combo-log record at the end of its summary instead.
+delegate-build and cross-review put the combo-log record at the end of their
+summary instead.
 
 Record facts (counts and one-line reasons), never derived metrics; metrics
 are recomputed at analysis time from the raw notes, so the record shape can
 stay stable while the questions change. Per-lane counts cover the Phase 4
 breadth pass only, so they describe one tree per lane; the note as a whole may
-span later heads. Phase 5 fix reviews do not increment those counts.
+span later heads. Phase 5 fix reviews do not increment those counts. In a
+standalone cross-review the first review stands for the breadth pass, and each
+round of fixes you ask for, with its fix review, for a fix cycle.
 `fix_cycles` counts Phase 5 fix cycles actually run, 0 to 3, once per cycle
 and not per finding: the triage fix dispatch after the breadth pass is the
 first, and each fix review that leaves something to fix calls for the next.

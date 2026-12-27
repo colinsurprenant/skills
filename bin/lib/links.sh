@@ -14,13 +14,15 @@ links_to() { # links_to <link> <absolute expected target>
 }
 
 # The links an earlier install created for files this clone no longer has, as
-# <path under ~/.claude>:<old repo-relative target>: the names from before the
-# delegate-build rename, and the removed iterate command. bin/install removes
-# them; bin/doctor flags them.
-stale_links=(skills/opus-build:opus-build
-             agents/opus-builder.md:agents/opus-builder.md
-             agents/opus-reviewer.md:agents/opus-reviewer.md
-             commands/iterate.md:commands/iterate.md)
+# <path under $HOME>:<old repo-relative target>: the names from before the
+# delegate-build rename and before copilot-loop became pr-review-loop, and the
+# removed iterate command. bin/install removes them; bin/doctor flags them.
+stale_links=(.claude/skills/opus-build:opus-build
+             .claude/agents/opus-builder.md:agents/opus-builder.md
+             .claude/agents/opus-reviewer.md:agents/opus-reviewer.md
+             .claude/commands/iterate.md:commands/iterate.md
+             .claude/skills/copilot-loop:copilot-loop
+             .agents/skills/copilot-loop:copilot-loop)
 
 # True if <link> is a symlink naming "$repo/<old target>", the path an earlier
 # install created, and nothing was kept there. The target is missing, and its

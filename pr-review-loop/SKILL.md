@@ -1,9 +1,9 @@
 ---
-name: copilot-loop
-description: Run GitHub Copilot's PR review in as few billed rounds as possible. Where review lanes are available, make sure one has read every line of the head Copilot first sees, read each Copilot review whole (inline comments and the overview body), fix each round by class, have the no-cost lanes review the fixes before the next request, and stop at a bound. Use when opening a PR that Copilot will review, or when the user asks to request, check, or handle a Copilot review, or to run the fix-and-re-request loop; a request only to check a review's status gets a report and changes nothing.
+name: pr-review-loop
+description: Take a pull request through review in as few billed GitHub Copilot rounds as possible. The review lanes, where available, read every line of the head before Copilot first sees it; then read each Copilot review whole (inline comments and the overview body), fix each round by class, have the no-cost lanes review the fixes before the next request, and stop at a bound. Use when opening a PR that Copilot will review, or when the user asks to request, check, or handle a Copilot review, or to run the fix-and-re-request loop; a request only to check a review's status gets a report and changes nothing.
 ---
 
-# copilot-loop: fewer Copilot rounds per PR
+# pr-review-loop: fewer Copilot rounds per PR
 
 Every Copilot review is billed: GitHub charges each one in AI credits, about
 $0.25 to $5 at the default Balanced effort, including reviews a push
@@ -18,16 +18,12 @@ where it could be measured, 8 of 12 round-one comments sat on lines written
 by fixes made after the lanes ran. Sources and method:
 `notes/copilot-review-gap-2026-10.md` in this skill's repository.
 
-**Lanes.** How to invoke the GPT, Kimi, Gemini and Claude review lanes, with
-their pins and confinement, lives in the delegate-build skill's mechanics file
-for your harness: `~/.claude/skills/delegate-build/claude-code.md` in Claude
-Code, `~/.agents/skills/delegate-build/codex.md` in Codex, Phase 4 lane list.
-In any other harness there is no mechanics file: ask the user which lanes to
-run, or skip the lane steps and say so. Every lane request carries
-delegate-build's Phase 4 method block verbatim: every finding, no word cap,
-one entry each with file:line, severity, defect, failure scenario and
-evidence. A lane reviews committed SHAs only, so commit before every lane
-review.
+**Lanes.** The review lanes are the `cross-review` skill's. When the loop
+starts, before any lane, commit or push, read its `SKILL.md` and, beside it, the mechanics file for your
+harness: `~/.claude/skills/cross-review/claude-code.md` in Claude Code,
+`~/.agents/skills/cross-review/codex.md` in Codex. They say which lanes run,
+how the request is composed and how findings are read; in a harness with no
+mechanics file, `SKILL.md` says what to do.
 
 **Severity.** Copilot's review body lists each open issue with a severity
 tag and a link to its inline comment. Where a comment has no tag, use the
@@ -54,20 +50,20 @@ closed PR ends the loop before any preparation.
 1. **A lane has read every line of the head.** A delegate-build run that ran
    Phase 4 and closed Phase 5 leaves the head that way; one that skipped
    Phase 4 or had no lane available does not. Otherwise:
-   - a change no lane has seen gets a breadth pass on every installed
-     no-cost lane, base the merge base with the PR's target branch, unless
-     the user says otherwise;
-   - commits after the last lane review get a fix review on them, base the
-     last lane-reviewed head (Each round, step 5).
+   - a change no lane has seen gets a breadth pass, base the merge base with
+     the PR's target branch, unless the user says otherwise;
+   - commits after the last lane review get a review of their own, base the
+     last lane-reviewed head: a fix review when they are fixes (Each round,
+     step 5), else a plain one with `--merge-base`.
    Triage and fix what those lanes find exactly as in a Copilot round (Each
    round, steps 4 and 5). This preparation is a round of its own for step
-   5's budget: at most three lane reviews in all, its first one (breadth
-   pass or fix review) included, and step 5's gate applies when the third
+   5's budget: at most three lane reviews in all, its first one included, and step 5's gate applies when the third
    still leaves valid findings.
 2. **The PR description holds.** Copilot reads the title and description and
-   flags code that contradicts them; no lane has seen them. Put the draft
-   description in the last lane request and ask for every claim the code
-   contradicts, or check each claim against the head yourself.
+   flags code that contradicts them; no lane has seen them. Give the draft
+   description to the last lane request with `--claims-file`, which asks for
+   every claim the code contradicts, or check each claim against the head
+   yourself.
 3. **Deferred findings are named.** List valid findings deliberately left
    out of the change in the description, under a heading such as "Known, not
    fixed here", each with its reason. The reader sees the call was
@@ -131,17 +127,21 @@ closed PR ends the loop before any preparation.
      whether step 2 runs.
 2. **Request and wait.** Request with `gh pr edit <n> --add-reviewer
    @copilot` (gh 2.97+) and confirm the timeline shows that request (events
-   can lag: re-read it for up to a minute); if it never appears, tell the
-   user rather than wait. Then wait until the timeline shows a Copilot review
-   newer than the request (re-read it as step 1 says) and take that review;
-   if the request is removed instead, stop waiting and tell the user. It
-   should be on the SHA you pushed; GitHub can lag in syncing a push, so a
-   review can land on the previous head instead.
+   can lag: re-read it for up to a minute). Then wait until the timeline
+   shows a Copilot review newer than the request (re-read it as step 1 says)
+   and take that review; if the request is removed instead, stop waiting and
+   tell the user. It should be on the SHA you pushed; GitHub can lag in
+   syncing a push, so a review can land on the previous head instead.
    Process such a review anyway (it is billed, and its findings may still
    apply), and tell the user the pushed head is not yet reviewed. On this
    repository's PR #25 (2026-10) each review landed within eight minutes of
-   its request. If none has posted after 20 minutes, stop and tell the user
-   what is committed and not yet pushed; the user decides what happens next.
+   its request.
+   **When Copilot does not take part, the loop ends**: the request never
+   appears in the timeline, or no review has posted after 20 minutes. The
+   lane reviews stand as the result (if no lane read the change, say that).
+   Tell the user that Copilot did not review it and what is committed and not
+   yet pushed, and record `stop=no-copilot` (the loop only: a single review
+   asked for by the user records nothing); the user decides what happens next.
 3. **Read the whole review**: every inline comment (`gh api --paginate
    repos/<owner>/<repo>/pulls/<n>/comments`, those whose
    `pull_request_review_id` is the review's id) AND the review body. The
@@ -163,15 +163,12 @@ closed PR ends the loop before any preparation.
    (in the sample, one sanitize bypass returned in rounds 1, 3 and 4). An
    instance the change neither touches nor affects is pre-existing: name it
    as a follow-up, not fixed.
-5. **Fix review before pushing.** Commit the fixes, then run every installed
-   no-cost lane on the fix range: base the last head a lane reviewed, head
-   the fix commit, with the merge base named for context. Each request
-   carries the comments or findings the fixes address and asks for: a
-   fixed / still-open verdict on each; defects in the code the fix wrote or
-   changed, and in callers of what it changed; the same defect class
-   elsewhere in the change; and, if the description changed, claims the code
-   contradicts. Fix what it finds valid, commit, and give that fix its own
-   fix review, base the head the previous one read. At most three fix
+5. **Fix review before pushing.** Commit the fixes, then run a fix review
+   through `cross-review`: base the last head a lane reviewed, head the fix
+   commit, `--merge-base` the merge base, `--fixes-file` listing the comments
+   or findings the fixes address, and, if the description changed,
+   `--claims-file` with it. Fix what it finds valid, commit, and give that fix
+   its own fix review, base the head the previous one read. At most three fix
    reviews per round. If the third still leaves valid findings, stop and ask
    the user whether to fix them (each such fix gets a fix review before it
    ships) or push as is; this is an approval gate, so in Codex end the turn
@@ -196,17 +193,19 @@ and that trade is the user's to change.
 
 ## Record
 
-When the loop ends (merge, close, stop rule, timeout, or the user's call),
-emit one `director emit --type note --area copilot-rounds` with `<repo>#<n>:
-rounds=<n> inline=<inline comments per Copilot review, oldest first, e.g.
+When the loop ends (merge, close, stop rule, Copilot not taking part, or the
+user's call), emit one `director emit --type note --area copilot-rounds` with
+`<repo>#<n>: rounds=<n> inline=<inline comments per Copilot review, oldest first, e.g.
 3,1,0> body_only=<n> accepted=<n>
 rejected=<n> prepared=<delegate-build|breadth|fix-review|none>
-stop=<clean|bound|user|merged|closed|timeout> pending=<0|1>`, where `rounds`
+stop=<clean|bound|user|merged|closed|no-copilot> pending=<0|1>`, where `rounds`
 counts every Copilot review the PR had received when the loop ended, one
 that landed on an older head included, and `pending=1` says step 1 found
-a review pending when the loop ended. These notes are how the round count
-is measured over time. In Codex the write goes through the escalation path
-`codex.md` gives for `director emit`. If `director` is not on PATH or the write is
+a review pending when the loop ended. In `prepared`, `fix-review` stands for
+any review of commits added after an earlier one, fixes or not. These notes are how the round count
+is measured over time; `no-copilot` is what older notes call `timeout`. In
+Codex the write goes through the escalation path cross-review's `codex.md`
+gives for `director emit`. If `director` is not on PATH or the write is
 refused, put the same record at the end of your final message.
 
 ## Repository setup (once per repo)

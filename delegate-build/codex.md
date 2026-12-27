@@ -3,7 +3,10 @@
 The Codex half of the delegate-build skill, read by the Codex main loop.
 SKILL.md (beside this file) holds the workflow and every rule both harnesses
 follow; this file holds what only a Codex main loop needs. Read it before
-announcing, and apply the model gate and the permissions check first.
+announcing, and apply the model gate and the permissions check first. The
+review lanes' mechanics, with how a gate stops and how to escalate, are in
+`~/.agents/skills/cross-review/codex.md`: read that too, before your first gate
+or escalation.
 
 ## Model gate
 
@@ -11,7 +14,7 @@ The main loop must be GPT-6 Astra or a newer Astra. Any other model fails the
 gate: say so and skip the workflow. (SKILL.md says why the gate exists: Phases
 3 and 5 put review and triage on this loop. The builders run on
 `CODEX_BUILDER_MODEL`, read through `bin/roster-get`; see Doctor and roster
-paths.)
+paths in cross-review's `codex.md`.)
 
 You cannot see your own model slug. The base prompt says only "an agent based
 on GPT-6", on Astra and Sol alike, and `-m`, `--profile`, `-c` and `/model`
@@ -117,74 +120,33 @@ a Director decision states it.
 
 ## Approval gates
 
-Codex proceeds unless a skill explicitly requires approval, so only the points
-where SKILL.md waits on the user are gates here. At each one of these, stop and
-wait for the user's answer before going on:
+The points where SKILL.md waits on the user are gates, and how a gate stops is
+in cross-review's `codex.md`, Approval gates, with the lanes' own gates (the
+Claude lane opt-in, a missing srt). This workflow adds these:
 
 - The model confirmation (see Model gate) requires approval: stop and wait for
   the user.
 - Resolving ambiguity in Phase 1 requires approval: stop and wait for the user.
 - A step 4 finding that needs a user decision requires approval: stop and wait
   for the user.
-- The Claude lane opt-in requires approval: stop and wait for the user; ask
-  before any use of it, since it bills Anthropic tokens.
-- srt missing for the Kimi or Gemini lane requires approval: report it, then
-  stop and wait for the user to decide.
 
-Stopping means ending your turn with the question as your final message,
-starting nothing that depends on the answer. Never use
-`request_user_input_async` for a gate: it returns at once and the turn runs
-on, so the gate does not stop. `request_user_input` errors outside Plan mode.
 Workers already running keep going, and their reports wait for your next
 turn.
 
 Everything else SKILL.md asks for is an announcement, not a gate. Skipping
-Phase 4 (name the stakes axes you checked), dropping an installed lane, in
-Phase 5 deferring a finding that lies outside the change, and listing the
-findings left open at the fix-cycle bound in the summary all follow
-SKILL.md's own semantics: you announce, the user can veto, and you do not stop
-and wait. The announcement is mandatory before you proceed, every time; it is
-the user's chance to veto, and a veto in chat is honored.
+Phase 4 (name the stakes axes you checked), in Phase 5 deferring a finding
+that lies outside the change, and listing the findings left open at the
+fix-cycle bound in the summary all follow SKILL.md's own semantics: you
+announce, the user can veto, and you do not stop and wait. The announcement is
+mandatory before you proceed, every time; it is the user's chance to veto, and
+a veto in chat is honored.
 
 ## Escalation
 
-Escalation approval is Codex's own approval prompt, never a chat pre-ask: do
-not message the user to ask before an escalated command. Call it with
-`sandbox_permissions: "require_escalated"` and a justification, and the prompt
-is the ask. Never pass `prefix_rule`: approving one with "always" writes a
-standing allow rule into `~/.codex/rules`. Never add rules or edit `~/.codex`
-config yourself.
-
-If the permissions text says `approvals_reviewer` is `auto_review`, Codex's
-auto-reviewer decides each escalation rather than the user. Tell the user so
-once, at activation. Commits and the Kimi and Gemini lanes then proceed
-without the user's approval prompt; the chat gates above still stop.
-
-A denied escalation is a veto, never something to retry or route around (an
-unescalated wrapper only fails with exit 71). A denied lane wrapper skips that
-lane: name it with kind "denied" in the roster announcement and log it as
-`<lane>:denied` in the combo log.
-A denied git write stops the workflow at that point: report it to the user. A
-denied combo-log emit: put the record line in the summary for the user to log.
-
-These need escalation:
-
-- The Kimi, Gemini and Claude lane wrappers. srt cannot start inside Codex's
-  Seatbelt sandbox (nested `sandbox-exec` fails with exit 71); outside it, the
-  wrapper re-confines itself under srt.
-- Every git write (add, commit, branch, `worktree add`), because
-  workspace-write keeps each writable root's `.git` read-only unless `.git`
-  itself is a configured writable root. In a linked worktree, git writes also
-  need the worktree's own gitdir, `<repo>/.git/worktrees/<name>`, as a
-  writable root beside `<repo>/.git` (measured on Codex 0.159.2 and 0.172.0).
-- `director emit` for the combo log, unless the Director hub (`~/.director`
-  by default) is among the writable roots your permissions text lists. A
-  launch-line `-c sandbox_workspace_write.writable_roots=[...]` replaces
-  `config.toml`'s list rather than adding to it, and a heredoc emit never
-  matches a prefix rule. (Codex 0.175.0 deprecated `-c` and limited it to a
-  fixed list of keys; 0.179.0's source still lists this one and
-  `network_access` below.) If the hub is missing, say so once at activation (a
-  relaunch with the hub in that list avoids it), then escalate every emit.
+How to escalate, the auto-reviewer, what a denial means, and when git writes,
+the lane wrappers and the combo-log `director emit` need it are in
+cross-review's `codex.md`, Escalation: those rules hold for every escalation
+here.
 
 Workers: they inherit the main loop's whole sandbox policy, network included,
 so their shell commands have no network unless the main loop was launched
@@ -194,41 +156,15 @@ read the web. A worker may request
 escalation itself (network, a write outside the sandbox); the prompt reaches
 the user through Codex's approval UI, or the auto-reviewer, labeled by worker.
 An order therefore names any escalation it expects up front, tells the worker
-never to pass `prefix_rule` (the rule above binds workers too, but they do
-not read this file), and builders commit only when their order says so.
+never to pass `prefix_rule` (that file's rule binds workers too, but they do
+not read it), and builders commit only when their order says so.
 
-## Long-running lane wrappers
+## Lanes and the expensive review
 
-A shell call returns before the command ends. Keep polling the running
-command until it exits, then read the report file the wrapper names on stderr
-rather than trusting the capped tool output.
-
-## Lanes
-
-- Kimi and Gemini (each runs when installed) and Claude (opt-in,
-  Anthropic-billed: ask first) are offered, through `kimi-review.sh`,
-  `gemini-review.sh` and `claude-review.sh` in
-  `~/.agents/skills/delegate-build/sandbox/`, each called with
-  `"<review prompt naming the base and head>"` and each escalated (see
-  Escalation).
-- The GPT lane is not offered from Codex. It is this loop's own lineage, and
-  no sandboxed path to it exists that does not bill and write a Codex trust
-  entry. `bin/doctor` still reports the GPT lane installed (it detects the
-  Claude Code plugin): ignore that row here, name the skip in the roster
-  announcement, and log it as `gpt:own-lineage`.
-- No in-session Claude reviewer fallback exists in Codex: with srt missing the
-  Claude lane is unavailable, and you say so.
-- `/code-review` is Claude Code only; there is no escalation here.
+The lanes are run as cross-review's `codex.md` says. `/code-review` is Claude
+Code only; there is no escalation here.
 
 ## Session effort
 
 The Astra main loop's effort is the user's call: `high` for day-to-day
 orchestration.
-
-## Doctor and roster paths
-
-`bin/doctor` and `bin/roster-get` are not on PATH. Resolve doctor through this
-skill's symlink:
-`"$(cd -P ~/.agents/skills/delegate-build/.. && pwd)/bin/doctor"`.
-Read the roster only through `bin/roster-get` beside it, never by reading
-`roster.conf` yourself.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sandboxed Claude review lane for delegate-build Phase 4 — the STANDARD Claude
+# Sandboxed Claude review lane of the cross-review skill — the STANDARD Claude
 # review path; under Claude Code the in-session `claude-reviewer` agent is the
 # fallback for machines without srt (a Codex main loop has no such fallback and
 # goes without the lane). Wraps headless `claude -p` (model and effort pinned
@@ -41,8 +41,8 @@ if [ -z "$dry_run" ]; then
 fi
 
 # pwd -P: the rubric and roster live outside the skill dir, so the repo path
-# must resolve even when this runs through the ~/.claude/skills/delegate-build
-# symlink (Claude Code) or the ~/.agents/skills/delegate-build symlink (Codex).
+# must resolve even when this runs through the ~/.claude/skills/cross-review
+# symlink (Claude Code) or the ~/.agents/skills/cross-review symlink (Codex).
 # Resolve the script dir physically FIRST, then walk up: appending `/../..` to
 # an unresolved dirname is canonicalized textually and would land in
 # ~/.claude/skills or ~/.agents/skills instead of the repo.

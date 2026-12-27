@@ -4,8 +4,9 @@ Our PRs went through several pre-PR review passes (GPT through Codex, Kimi
 through OpenCode, sometimes Claude), and GitHub Copilot's PR review still
 found valid issues on them, round after round, each round billed. This note
 records what the data showed and what we changed. The numbers back the rules
-in [delegate-build](../delegate-build/SKILL.md) Phases 4 and 5 and in
-[copilot-loop](../copilot-loop/SKILL.md).
+in [delegate-build](../delegate-build/SKILL.md) Phases 4 and 5, in
+[cross-review](../cross-review/SKILL.md) and in
+[pr-review-loop](../pr-review-loop/SKILL.md).
 
 ## Sample and method
 
@@ -94,7 +95,7 @@ Input tokens are relative to the capped pass; the merged rows include the
   the test cannot say which of the three matters most.
 
 That is why the GPT lane moved to one uncapped `gpt-6.1-sol` pass and every
-lane request carries the method (delegate-build Phase 4), rather than a
+lane request carries the method (`cross-review/method.md`), rather than a
 three-pass ensemble: one pass gets about 90% of the ensemble's catches at
 about a third of its input tokens.
 
@@ -121,12 +122,12 @@ including reviews a push triggers.
   than deferred, up to that bound; what is left at the bound goes to the
   author as open.
 - Skipping lane review keys on what a change can break, never its size.
-- The copilot-loop skill runs the Copilot rounds themselves: where lanes are
+- The pr-review-loop skill runs the Copilot rounds themselves: where lanes are
   available, a lane has read every line before the first review, each
   review is read whole, fixes get a fix review before the next request, and
   a stop rule bounds the rounds.
   Automatic review on every push stays off.
 
-The measure of success is fewer Copilot rounds per PR, which copilot-loop
+The measure of success is fewer Copilot rounds per PR, which pr-review-loop
 records per PR. Given how Copilot behaved in this sample, we do not expect
 any lane to make it go silent.
