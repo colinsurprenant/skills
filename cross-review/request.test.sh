@@ -169,6 +169,9 @@ printf 'new\n' >"$repo/new file.txt"
 run "$repo" --base "$first" --purpose p
 has "untracked file: warns" "$err" "lanes read commits only"
 rm -- "$repo/new file.txt"
+run "$repo" --base "$first" --head second --purpose p
+is "head not checked out: exit 0" "$rc" 0
+has "head not checked out: warns" "$err" "not checked out at --head second"
 # A stale stat cache is what a plain git status would write back to the index.
 touch -t 202001010000 "$repo/a.txt"
 snapshot() { find "$repo" "$files" -type f ! -path "$files/locked" -exec cksum {} + | sort; }

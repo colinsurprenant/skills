@@ -113,7 +113,8 @@ its output to a temp file. Every lane gets that same file.
     <path to request.sh> --base <base> --purpose "<what the change is for>" > "$req"
     echo "$req"
 
-- `--head <rev>` when the range does not end at HEAD, and `--purpose-file
+- `--head <rev>` when the range does not end at HEAD (lanes read files from the
+  checkout, so check that commit out first), and `--purpose-file
   <file>` in place of `--purpose` for a longer text.
 - `--fixes-file <file>` makes it a fix review. The file lists the findings the
   range is meant to fix, every lane's and not only its own. The request then

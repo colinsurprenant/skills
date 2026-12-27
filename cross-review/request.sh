@@ -94,6 +94,10 @@ if [ -n "$claims_file" ]; then claims="$(read_file --claims-file "$claims_file")
 if [ -n "$(git --no-optional-locks status --porcelain --untracked-files=normal)" ]; then
   printf 'request.sh: warning: uncommitted changes in %s; lanes read commits only\n' "$top" >&2
 fi
+# They read the files around the diff from the checkout, so it has to be at head.
+if [ "$(git rev-parse HEAD)" != "$head_sha" ]; then
+  printf 'request.sh: warning: %s is not checked out at --head %s; lanes read files from the checkout\n' "$top" "$head" >&2
+fi
 
 printf '%s\n' \
   'Review-only request: report findings; do not modify files. Use read-only tools, and end with the complete report as your final message. Never run the `director` CLI or any other state-writing command.' \

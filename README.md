@@ -14,7 +14,7 @@ promises.
 | Part | What it does | How you use it |
 | --- | --- | --- |
 | [Behavior file](AGENT_BEHAVIOR.md) | One set of working rules for all four harnesses | Loads by itself in every session |
-| [cross-review](cross-review/SKILL.md) | Has models from other vendors review a committed change, then weighs what they find | `/cross-review` (`$cross-review` in Codex), or ask for a second opinion from other models |
+| [cross-review](cross-review/SKILL.md) | Has models from other vendors review a committed change, then weighs what they find | `/cross-review` (`$cross-review` in Codex), or ask Claude for a second opinion from other models |
 | [delegate-build](delegate-build/SKILL.md) | Runs a long build: the main session plans and reviews, fresh agents write the code, and models from other vendors review it | `/delegate-build`, or `$delegate-build` in Codex |
 | [pr-review-loop](pr-review-loop/SKILL.md) | Has those models read a pull request first, then takes it through GitHub Copilot's review in as few billed rounds as possible | `/pr-review-loop` (`$pr-review-loop` in Codex), or ask the agent to handle the Copilot review |
 | [away-mode](away-mode/SKILL.md) | Keeps Claude Code sessions working while you are away, and gives you one list of what it decided and what needs you | Needs [some settings](SETUP.md#optional-away-mode) first, then ask Claude to prepare an absence |

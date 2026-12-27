@@ -1,6 +1,6 @@
 ---
 name: pr-review-loop
-description: Run GitHub Copilot's PR review in as few billed rounds as possible. Where review lanes are available, they read the change first and Copilot is asked as few times as possible. Make sure a lane has read every line of the head Copilot first sees, read each Copilot review whole (inline comments and the overview body), fix each round by class, have the no-cost lanes review the fixes before the next request, and stop at a bound. Use when opening a PR that Copilot will review, or when the user asks to request, check, or handle a Copilot review, or to run the fix-and-re-request loop; a request only to check a review's status gets a report and changes nothing.
+description: Take a pull request through review in as few billed GitHub Copilot rounds as possible. The review lanes, where available, read every line of the head before Copilot first sees it; then read each Copilot review whole (inline comments and the overview body), fix each round by class, have the no-cost lanes review the fixes before the next request, and stop at a bound. Use when opening a PR that Copilot will review, or when the user asks to request, check, or handle a Copilot review, or to run the fix-and-re-request loop; a request only to check a review's status gets a report and changes nothing.
 ---
 
 # pr-review-loop: fewer Copilot rounds per PR

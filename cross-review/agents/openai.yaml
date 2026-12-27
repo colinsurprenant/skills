@@ -1,0 +1,4 @@
+# Explicit $cross-review only: each lane sends the code it reads to its vendor.
+# delegate-build and pr-review-loop read this skill's files, so they still work.
+policy:
+  allow_implicit_invocation: false
