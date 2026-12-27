@@ -73,9 +73,8 @@ The lanes:
   On OpenCode 2 a refused permission returns an error to the reviewer and the
   run goes on (1.x's run-killing auto-reject is gone), but still instruct it,
   as the request's opening does: read-only tools, and it MUST end with the
-  deliverable. The wrapper tees
-  stdout to a temp report file (path on stderr at launch), so a finished
-  review survives a killed run.
+  deliverable. The wrapper tees stdout to a temp report file (path on stderr
+  at launch), so a finished review survives a killed run.
 - **Gemini (via Antigravity)**, on trial since 2026-12-25: the wrapper pins the
   model from `roster.conf` (the id carries the effort) and runs Google's `agy -p`
   under srt: writes confined to temp space, network to three Google API hosts,
