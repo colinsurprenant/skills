@@ -18,8 +18,8 @@ where it could be measured, 8 of 12 round-one comments sat on lines written
 by fixes made after the lanes ran. Sources and method:
 `notes/copilot-review-gap-2026-10.md` in this skill's repository.
 
-**Lanes.** The review lanes are the `cross-review` skill's. Before the first
-lane step, read its `SKILL.md` and, beside it, the mechanics file for your
+**Lanes.** The review lanes are the `cross-review` skill's. When the loop
+starts, before any lane, commit or push, read its `SKILL.md` and, beside it, the mechanics file for your
 harness: `~/.claude/skills/cross-review/claude-code.md` in Claude Code,
 `~/.agents/skills/cross-review/codex.md` in Codex. They say which lanes run,
 how the request is composed and how findings are read; in a harness with no
@@ -140,8 +140,8 @@ closed PR ends the loop before any preparation.
    appears in the timeline, or no review has posted after 20 minutes. The
    lane reviews stand as the result (if no lane read the change, say that).
    Tell the user that Copilot did not review it and what is committed and not
-   yet pushed, and record `stop=no-copilot`; the user decides what happens
-   next.
+   yet pushed, and record `stop=no-copilot` (the loop only: a single review
+   asked for by the user records nothing); the user decides what happens next.
 3. **Read the whole review**: every inline comment (`gh api --paginate
    repos/<owner>/<repo>/pulls/<n>/comments`, those whose
    `pull_request_review_id` is the review's id) AND the review body. The
@@ -201,7 +201,8 @@ rejected=<n> prepared=<delegate-build|breadth|fix-review|none>
 stop=<clean|bound|user|merged|closed|no-copilot> pending=<0|1>`, where `rounds`
 counts every Copilot review the PR had received when the loop ended, one
 that landed on an older head included, and `pending=1` says step 1 found
-a review pending when the loop ended. These notes are how the round count
+a review pending when the loop ended. In `prepared`, `fix-review` stands for
+any review of commits added after an earlier one, fixes or not. These notes are how the round count
 is measured over time; `no-copilot` is what older notes call `timeout`. In
 Codex the write goes through the escalation path cross-review's `codex.md`
 gives for `director emit`. If `director` is not on PATH or the write is

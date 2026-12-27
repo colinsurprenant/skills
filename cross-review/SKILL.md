@@ -161,7 +161,8 @@ Report the findings (who raised each, your verdict and why), then stop. Fix
 only when asked.
 
 After fixes, run a fix review: `--fixes-file`, base the last reviewed head,
-`--merge-base` the first review's base.
+`--merge-base` the base of the whole change: the first review's
+`--merge-base`, or its base when it had none.
 At most three fix reviews, then ask.
 
 Then record one combo-log note for the review, in the shape `ROSTER.md` (at

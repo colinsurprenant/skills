@@ -83,7 +83,7 @@ work the same way, with their own flags.
 
 `copilot-loop` was renamed `pr-review-loop` and the review lanes moved into a
 new `cross-review` skill, so after a pull that crosses this, run `bin/install`
-(it removes the old link and links both), and rerun `bin/install --codex` if you
+(it links both, and removes the old link unless your fork kept that skill), and rerun `bin/install --codex` if you
 use Codex.
 
 The build skill and its agents were renamed to model-agnostic names

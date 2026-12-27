@@ -282,6 +282,8 @@ check_link "$HOME/.claude/agents/scout.md" agents/scout.md
 stale=0
 for pair in "${stale_links[@]}"; do
   old_link="$HOME/${pair%%:*}"
+  # A Codex link is optional here as everywhere, so a stale one is too.
+  case "$pair" in .agents/*) required=0 ;; *) required=1 ;; esac
   if is_stale_link "$old_link" "${pair#*:}"; then
     row "${old_link/#$HOME/$tilde}" "$NO" "stale link; run bin/install"; miss; stale=1
   fi
