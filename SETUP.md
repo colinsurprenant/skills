@@ -76,7 +76,8 @@ pull that introduces a new Claude Code link; with no Codex agent files to
 refresh it is a no-op otherwise, and it ends with the doctor report. A new
 Codex link (such as `~/.agents/skills/copilot-loop`) needs one
 `bin/install --codex`, since a plain run never creates Codex links; until
-then doctor shows it as an unmet optional row.
+then doctor shows it as an unmet optional row. OpenCode and Copilot CLI links
+work the same way, with their own flags.
 
 The build skill and its agents were renamed to model-agnostic names
 (`opus-build` is now `delegate-build`, `opus-builder` is `delegate-builder`,
@@ -142,7 +143,10 @@ Optional: away mode.
 If you already have a `~/.claude/CLAUDE.md`, the first link fails rather than
 clobbering it: fold your content into your fork of `CLAUDE.global.md`
 (replacing the standing rules it carries with your own), then move the old file
-away and link.
+away and link. To keep your own file instead, import the behavior file from it
+with a line such as `@/path/to/skills/AGENT_BEHAVIOR.md` (a space in the path
+needs a backslash before it). `bin/install` and `bin/doctor` look only for the
+link, so both then keep reporting it as unmet and exit 1.
 
 `CLAUDE.global.md` `@`-imports `AGENT_BEHAVIOR.md`, which delivers the
 behavior file to every session and non-fork subagent, from any entry point.
