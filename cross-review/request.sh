@@ -5,13 +5,15 @@
 #
 # Usage: request.sh --base <rev> [--head <rev>]
 #                   (--purpose <text> | --purpose-file <file>)
-#                   [--fixes-file <file> [--merge-base <rev>]]
+#                   [--merge-base <rev>] [--fixes-file <file>]
 #                   [--claims-file <file>]
 #   --base         where the range starts, an ancestor of --head
 #   --head         where it ends (default: HEAD)
 #   --purpose      what the change is for
-#   --fixes-file   makes it a fix review: the findings the range is meant to fix
-#   --merge-base   in a fix review, the base of the whole change, for context
+#   --merge-base   the base of the whole change, when the range is only its
+#                  latest part; an ancestor of --base
+#   --fixes-file   makes it a fix review: the findings the range is meant to
+#                  fix; needs --merge-base
 #   --claims-file  a draft PR description or the like, to check against the code
 #
 # Exit 0 with the request on stdout, or exit 2 with the reason on stderr and
@@ -52,7 +54,7 @@ done
 [ -n "$base" ] || die "--base is required"
 [ -n "$purpose$purpose_file" ] || die "--purpose or --purpose-file is required"
 [ -z "$purpose" ] || [ -z "$purpose_file" ] || die "give --purpose or --purpose-file, not both"
-[ -z "$merge_base" ] || [ -n "$fixes_file" ] || die "--merge-base belongs to a fix review: give --fixes-file too"
+[ -z "$fixes_file" ] || [ -n "$merge_base" ] || die "--fixes-file needs --merge-base, the base of the whole change"
 
 # Physical path: the skill folder is usually reached through a symlink.
 dir="$(CDPATH='' cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -74,8 +76,8 @@ git merge-base --is-ancestor "$base_sha" "$head_sha" \
 merge_base_sha=""
 if [ -n "$merge_base" ]; then
   merge_base_sha="$(resolve --merge-base "$merge_base")" || exit 2
-  git merge-base --is-ancestor "$merge_base_sha" "$head_sha" \
-    || die "--merge-base $merge_base is not an ancestor of --head $head"
+  git merge-base --is-ancestor "$merge_base_sha" "$base_sha" \
+    || die "--merge-base $merge_base is not an ancestor of --base $base"
 fi
 
 # Every file is read before anything is printed, so a refusal leaves stdout empty.
@@ -90,13 +92,17 @@ if [ -n "$purpose_file" ]; then purpose="$(read_file --purpose-file "$purpose_fi
 if [ -n "$fixes_file" ]; then fixes="$(read_file --fixes-file "$fixes_file")" || exit 2; fi
 if [ -n "$claims_file" ]; then claims="$(read_file --claims-file "$claims_file")" || exit 2; fi
 
+# Lanes read the files around the diff from the checkout, so when that is not
+# the head as committed, the user and the lanes are both told.
 # --no-optional-locks: a plain status may rewrite the index.
+differs=0
 if [ -n "$(git --no-optional-locks status --porcelain --untracked-files=normal)" ]; then
   printf 'request.sh: warning: uncommitted changes in %s; lanes read commits only\n' "$top" >&2
+  differs=1
 fi
-# They read the files around the diff from the checkout, so it has to be at head.
 if [ "$(git rev-parse HEAD)" != "$head_sha" ]; then
   printf 'request.sh: warning: %s is not checked out at --head %s; lanes read files from the checkout\n' "$top" "$head" >&2
+  differs=1
 fi
 
 printf '%s\n' \
@@ -105,17 +111,20 @@ printf '%s\n' \
   "Repository: the git checkout you are started in ($top)." \
   "Base: $base_sha" \
   "Head: $head_sha" \
-  "Diff: git diff $base_sha...$head_sha" \
+  "Diff: git diff $base_sha...$head_sha"
+if [ "$differs" = 1 ]; then
+  printf '%s\n' "The files on disk differ from the head. Read files as committed, with git show $head_sha:<path>, and do not report uncommitted changes."
+fi
+if [ -n "$merge_base_sha" ] && [ "$merge_base_sha" != "$base_sha" ]; then
+  printf '%s\n' "The range is the latest part of a larger change, reviewed up to the base. For context, the whole change is: git diff $merge_base_sha...$head_sha"
+fi
+printf '%s\n' \
   '' \
   'What the change is for:' \
   "$purpose" \
   ''
 if [ -n "$fixes_file" ]; then
-  printf '%s\n' 'This is a FIX REVIEW: the base above is the last reviewed head, and the range holds fixes.'
-  if [ -n "$merge_base_sha" ]; then
-    printf '%s\n' "For context, the whole change is: git diff $merge_base_sha...$head_sha"
-  fi
-  printf '%s\n' \
+  printf '%s\n' 'This is a FIX REVIEW: the base above is the last reviewed head, and the range holds fixes.' \
     '' \
     'Findings the range is meant to fix:' \
     "$fixes" \

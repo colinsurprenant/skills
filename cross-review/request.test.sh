@@ -93,18 +93,26 @@ has "from a subfolder: the repository root" "$out" "started in ($repo)."
 
 # Fix review.
 printf '1. (medium) a.txt:1 wrong word\n2. (low) stale count\n' >"$files/the fixes.txt"
-run "$repo" --base "$second" --purpose p --fixes-file "$files/the fixes.txt"
+run "$repo" --base "$second" --merge-base "$first" --purpose p --fixes-file "$files/the fixes.txt"
 is "fix review: exit 0" "$rc" 0
 has "fix review: says so" "$out" "FIX REVIEW"
 has "fix review: lists the findings" "$out" "$(printf '1. (medium) a.txt:1 wrong word\n2. (low) stale count')"
 has "fix review: a verdict on each" "$out" "fixed / still-open verdict on each"
 has "fix review: fix code and its callers" "$out" "code the fix wrote or changed and in callers of what it changed"
 has "fix review: the same class elsewhere" "$out" "same defect class elsewhere in the whole change"
-lacks "no --merge-base: no context line" "$out" "For context"
+has "fix review: names the whole change" "$out" "git diff $first...$third"
 is "fix review: findings before the method" \
   "$([ "$(line_of 'Findings the range')" -lt "$(line_of 'Method: start from the diff')" ] && echo yes)" yes
-run "$repo" --base "$second" --merge-base "${first:0:10}" --purpose p --fixes-file "$files/the fixes.txt"
-has "--merge-base names the whole change" "$out" "git diff $first...$third"
+
+# Commits added after a review that are not fixes.
+run "$repo" --base "$second" --merge-base "${first:0:10}" --purpose p
+is "--merge-base alone: exit 0" "$rc" 0
+has "--merge-base alone: names the whole change" "$out" "git diff $first...$third"
+lacks "--merge-base alone: not a fix review" "$out" "FIX REVIEW"
+run "$repo" --base "$first" --purpose p
+lacks "no --merge-base: no context line" "$out" "For context"
+run "$repo" --base "$first" --merge-base "$first" --purpose p
+lacks "--merge-base equal to --base: no context line" "$out" "For context"
 
 # Claims.
 printf 'This removes nothing.\n' >"$files/pr body.md"
@@ -125,7 +133,9 @@ refused "unknown head" "unknown revision for --head: nope" "$repo" --base "$firs
 refused "base that looks like an option" "unknown revision for --base" "$repo" --base --all --purpose p
 refused "unknown merge base" "unknown revision for --merge-base: nope" \
   "$repo" --base "$second" --merge-base nope --purpose p --fixes-file "$files/the fixes.txt"
-refused "--merge-base without --fixes-file" "--fixes-file" "$repo" --base "$second" --merge-base "$first" --purpose p
+refused "--fixes-file without --merge-base" "--fixes-file needs --merge-base" \
+  "$repo" --base "$second" --purpose p --fixes-file "$files/the fixes.txt"
+refused "merge base inside the range" "is not an ancestor of --base" "$repo" --base "$second" --merge-base "$third" --purpose p
 refused "base equals head" "empty range" "$repo" --base "$third" --purpose p
 refused "base ahead of head" "not an ancestor" "$repo" --base "$third" --head "$second" --purpose p
 git -C "$repo" switch -q -c side "$first"
@@ -143,11 +153,11 @@ git -C "$repo" switch -q main
 refused "missing purpose file" "cannot read the file given to --purpose-file" \
   "$repo" --base "$first" --purpose-file "$files/nope"
 refused "missing fixes file" "cannot read the file given to --fixes-file" \
-  "$repo" --base "$first" --purpose p --fixes-file "$files/nope"
+  "$repo" --base "$first" --merge-base "$first" --purpose p --fixes-file "$files/nope"
 refused "claims file is a folder" "cannot read the file given to --claims-file" \
   "$repo" --base "$first" --purpose p --claims-file "$files"
 : >"$files/empty"
-refused "empty fixes file" "is empty" "$repo" --base "$first" --purpose p --fixes-file "$files/empty"
+refused "empty fixes file" "is empty" "$repo" --base "$first" --merge-base "$first" --purpose p --fixes-file "$files/empty"
 printf 'secret\n' >"$files/locked"; chmod 000 "$files/locked"
 if [ -r "$files/locked" ]; then
   echo "(unreadable-file case skipped: this user reads mode 000 files)"
@@ -168,10 +178,14 @@ git -C "$repo" checkout -q -- a.txt
 printf 'new\n' >"$repo/new file.txt"
 run "$repo" --base "$first" --purpose p
 has "untracked file: warns" "$err" "lanes read commits only"
+has "untracked file: the lanes are told too" "$out" "with git show $third:<path>"
 rm -- "$repo/new file.txt"
 run "$repo" --base "$first" --head second --purpose p
 is "head not checked out: exit 0" "$rc" 0
 has "head not checked out: warns" "$err" "not checked out at --head second"
+has "head not checked out: the lanes are told too" "$out" "with git show $second:<path>"
+run "$repo" --base "$first" --purpose p
+lacks "clean and at head: no such line" "$out" "git show"
 # A stale stat cache is what a plain git status would write back to the index.
 touch -t 202001010000 "$repo/a.txt"
 snapshot() { find "$repo" "$files" -type f ! -path "$files/locked" -exec cksum {} + | sort; }

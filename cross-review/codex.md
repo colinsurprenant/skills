@@ -69,6 +69,7 @@ A denied escalation is a veto, never something to retry or route around (an
 unescalated wrapper only fails with exit 71). A denied lane wrapper skips that
 lane: name it with kind "denied" in the roster announcement and log it as
 `<lane>:denied` in the combo log.
+A denied git write stops the work at that point: report it to the user.
 A denied combo-log emit: put the record line at the end of your report (a
 calling skill's summary) for the user to log.
 
@@ -77,6 +78,11 @@ These need escalation:
 - The Kimi, Gemini and Claude lane wrappers. srt cannot start inside Codex's
   Seatbelt sandbox (nested `sandbox-exec` fails with exit 71); outside it, the
   wrapper re-confines itself under srt.
+- Every git write (add, commit, branch, `worktree add`), because
+  workspace-write keeps each writable root's `.git` read-only unless `.git`
+  itself is a configured writable root. In a linked worktree, git writes also
+  need the worktree's own gitdir, `<repo>/.git/worktrees/<name>`, as a
+  writable root beside `<repo>/.git` (measured on Codex 0.159.2 and 0.172.0).
 - `director emit` for the combo log, unless the Director hub (`~/.director`
   by default) is among the writable roots your permissions text lists. A
   launch-line `-c sandbox_workspace_write.writable_roots=[...]` replaces

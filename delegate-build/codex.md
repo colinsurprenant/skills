@@ -143,15 +143,10 @@ a veto in chat is honored.
 
 ## Escalation
 
-How to escalate, the auto-reviewer, what a denial means, and when the lane
-wrappers and the combo-log `director emit` need it are in cross-review's
-`codex.md`, Escalation: those rules hold for every escalation here. This
-workflow also escalates every git write (add, commit, branch, `worktree add`),
-because workspace-write keeps each writable root's `.git` read-only unless
-`.git` itself is a configured writable root. In a linked worktree, git writes
-also need the worktree's own gitdir, `<repo>/.git/worktrees/<name>`, as a
-writable root beside `<repo>/.git` (measured on Codex 0.159.2 and 0.172.0). A
-denied git write stops the workflow at that point: report it to the user.
+How to escalate, the auto-reviewer, what a denial means, and when git writes,
+the lane wrappers and the combo-log `director emit` need it are in
+cross-review's `codex.md`, Escalation: those rules hold for every escalation
+here.
 
 Workers: they inherit the main loop's whole sandbox policy, network included,
 so their shell commands have no network unless the main loop was launched

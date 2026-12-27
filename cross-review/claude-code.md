@@ -23,7 +23,7 @@ Claude Code's Bash sandbox (`sandbox.enabled`, off by default): srt exits 1 with
 unless `sandbox.excludedCommands` already covers the command, run each lane's
 Bash call, and the GPT lane's broker stop, with `dangerouslyDisableSandbox:
 true`, and say why. The rescue agent makes the GPT lane's call, so ask for it in
-the request (untested). A refused lane call is a lane skip of kind "denied";
+the call's text, not in the request file (untested). A refused lane call is a lane skip of kind "denied";
 never run a wrapper's CLI without srt instead. A refused broker stop leaves the
 finished review valid: report that the broker may still be up. The Claude
 wrapper turns the setting off for its own `claude -p`, which would otherwise try

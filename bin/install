@@ -109,6 +109,19 @@ link() { # link <repo-relative source> <absolute target>
   return 2
 }
 
+# The two skills that wait on a cross-review link, when that one is not in
+# place. A link an earlier run made is left as it is and said to be there.
+not_added() { # not_added <skills folder> <" (required)" or "">
+  local skill
+  for skill in delegate-build pr-review-loop; do
+    if links_to "$1/$skill" "$repo/$skill"; then
+      row "$1/$skill" "$OK" "already linked, but it needs the cross-review skill link above"; kept=$((kept+1))
+    else
+      row "$1/$skill" "$NO" "not added$2: it needs the cross-review skill link above"
+    fi
+  done
+}
+
 # agents/*.md frontmatter is generated from roster.conf, so render it before
 # the links go in: a link should point at a file that already matches the
 # roster. bin/roster-render prints one line per agent file; each becomes a row.
@@ -165,9 +178,7 @@ if link cross-review             "$HOME/.claude/skills/cross-review"; then
   link delegate-build            "$HOME/.claude/skills/delegate-build"
   link pr-review-loop            "$HOME/.claude/skills/pr-review-loop"
 else
-  for skill in delegate-build pr-review-loop; do
-    row "$HOME/.claude/skills/$skill" "$NO" "not added (required): it needs the cross-review skill link above"
-  done
+  not_added "$HOME/.claude/skills" " (required)"
 fi
 render_agents
 link agents/delegate-builder.md  "$HOME/.claude/agents/delegate-builder.md"
@@ -194,9 +205,7 @@ if [ "$do_codex" = 1 ]; then
     link delegate-build "$codex_skill"
     link pr-review-loop "$HOME/.agents/skills/pr-review-loop"
   else
-    for skill in delegate-build pr-review-loop; do
-      row "$HOME/.agents/skills/$skill" "$NO" "not added: it needs the cross-review skill link above"
-    done
+    not_added "$HOME/.agents/skills" ""
   fi
   # The delegate-build link is what marks the agent files as this clone's, so
   # without it no file is rendered: they would belong to no link.

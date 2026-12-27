@@ -52,12 +52,12 @@ closed PR ends the loop before any preparation.
    Phase 4 or had no lane available does not. Otherwise:
    - a change no lane has seen gets a breadth pass, base the merge base with
      the PR's target branch, unless the user says otherwise;
-   - commits after the last lane review get a fix review on them, base the
-     last lane-reviewed head (Each round, step 5).
+   - commits after the last lane review get a review of their own, base the
+     last lane-reviewed head: a fix review when they are fixes (Each round,
+     step 5), else a plain one with `--merge-base`.
    Triage and fix what those lanes find exactly as in a Copilot round (Each
    round, steps 4 and 5). This preparation is a round of its own for step
-   5's budget: at most three lane reviews in all, its first one (breadth
-   pass or fix review) included, and step 5's gate applies when the third
+   5's budget: at most three lane reviews in all, its first one included, and step 5's gate applies when the third
    still leaves valid findings.
 2. **The PR description holds.** Copilot reads the title and description and
    flags code that contradicts them; no lane has seen them. Give the draft

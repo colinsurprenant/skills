@@ -110,19 +110,22 @@ Run `request.sh`, beside this file, in the repository under review, and send
 its output to a temp file. Every lane gets that same file.
 
     req="$(mktemp "${TMPDIR:-/tmp}/cross-review-request-XXXXXX")"
-    <path to request.sh> --base <base> --purpose "<what the change is for>" > "$req"
-    echo "$req"
+    <path to request.sh> --base <base> --purpose "<what the change is for>" > "$req" && echo "$req"
+
+When it refuses (exit 2), there is no request: fix what it names, and start no
+lane before it has succeeded.
 
 - `--head <rev>` when the range does not end at HEAD (lanes read files from the
   checkout, so check that commit out first), and `--purpose-file
   <file>` in place of `--purpose` for a longer text.
-- `--fixes-file <file>` makes it a fix review. The file lists the findings the
+- `--merge-base <rev>` names the base of the whole change, when the range is
+  only its latest part: commits added after a review, fixes or not.
+- `--fixes-file <file>` makes it a fix review, and needs `--merge-base`. The file lists the findings the
   range is meant to fix, every lane's and not only its own. The request then
   asks for a fixed / still-open verdict on each, since base and head alone
   cannot certify a closure or separate a regression from an unrelated new
   issue; for defects in the code the fix wrote or changed, and in callers of
   what it changed; and for the same defect class elsewhere in the change.
-  `--merge-base <rev>` names the whole change's base for context.
 - `--claims-file <file>` appends a draft PR description or the like and asks
   for every claim the code contradicts.
 
@@ -157,7 +160,8 @@ fixed.
 Report the findings (who raised each, your verdict and why), then stop. Fix
 only when asked.
 
-After fixes, run a fix review: `--fixes-file`, base the last reviewed head.
+After fixes, run a fix review: `--fixes-file`, base the last reviewed head,
+`--merge-base` the first review's base.
 At most three fix reviews, then ask.
 
 Then record one combo-log note for the review, in the shape `ROSTER.md` (at
